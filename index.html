@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Feedback Report Generator</title>
+    <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+    <div id="auth-container">
+        <h2>Login</h2>
+        <input type="email" id="login-email" placeholder="Email">
+        <input type="password" id="login-password" placeholder="Password">
+        <button id="login-button">Login</button>
+        <p>Don't have an account? <a href="#" id="show-signup">Sign up</a></p>
+    </div>
+
+    <div id="signup-container" class="hidden">
+        <h2>Sign Up</h2>
+        <input type="email" id="signup-email" placeholder="Email">
+        <input type="password" id="signup-password" placeholder="Password">
+        <button id="signup-button">Sign Up</button>
+        <p>Already have an account? <a href="#" id="show-login">Login</a></p>
+    </div>
+
+    <div id="app-container" class="hidden">
+        <header>
+            <h1>Feedback Report Generator</h1>
+            <button id="logout-button">Logout</button>
+        </header>
+        <main>
+            <div id="question-config">
+                <h3>Report Questions</h3>
+                <input type="text" id="q1" placeholder="Question 1">
+                <input type="text" id="q2" placeholder="Question 2">
+                <input type="text" id="q3" placeholder="Question 3">
+                <input type="text" id="q4" placeholder="Question 4">
+                <button id="save-questions">Save Questions</button>
+            </div>
+            <hr>
+            <div id="file-upload">
+                <h3>Generate New Report</h3>
+                <input type="file" id="csv-file" accept=".csv">
+                <div id="trainer-selection" class="hidden">
+                    <label for="trainer-dropdown">Select Trainer:</label>
+                    <select id="trainer-dropdown"></select>
+                </div>
+                <button id="generate-report">Generate PDF</button>
+            </div>
+        </main>
+    </div>
+
+    <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-app.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-auth.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-firestore.js"></script>
+    
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.3.0/papaparse.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.5.23/jspdf.plugin.autotable.min.js"></script>
+
+    <script src="config.js"></script>
+    <script src="script.js"></script>
+</body>
+</html>
