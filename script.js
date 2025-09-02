@@ -106,6 +106,7 @@ const signupEmail = document.getElementById('signup-email');
 const signupPassword = document.getElementById('signup-password');
 
 // Question input fields
+const ilpBatchInput = document.getElementById('ilp-batch');
 const q1Input = document.getElementById('q1');
 const q2Input = document.getElementById('q2');
 const q3Input = document.getElementById('q3');
@@ -151,19 +152,20 @@ logoutButton.addEventListener('click', async () => {
 saveQuestionsButton.addEventListener('click', async () => {
     // Check if user is logged in
     if (!auth.currentUser) {
-        alert('Please log in first to save questions.');
+        alert('Please log in first to save configuration.');
         return;
     }
 
-    // Get values from question input fields
+    // Get values from input fields
+    const ilpBatch = ilpBatchInput.value.trim();
     const q1 = q1Input.value.trim();
     const q2 = q2Input.value.trim();
     const q3 = q3Input.value.trim();
     const q4 = q4Input.value.trim();
 
-    // Validate that at least one question is entered
-    if (!q1 && !q2 && !q3 && !q4) {
-        alert('Please enter at least one question before saving.');
+    // Validate that at least ILP batch and one question are entered
+    if (!ilpBatch || (!q1 && !q2 && !q3 && !q4)) {
+        alert('Please enter ILP batch and at least one question before saving.');
         return;
     }
 
@@ -172,7 +174,8 @@ saveQuestionsButton.addEventListener('click', async () => {
         const userId = auth.currentUser.uid;
         
         // Create the user settings document
-        const userQuestions = {
+        const userConfig = {
+            ilpBatch: ilpBatch,
             q1: q1,
             q2: q2,
             q3: q3,
@@ -181,11 +184,11 @@ saveQuestionsButton.addEventListener('click', async () => {
         };
 
         // Save to Firestore using user's UID as document ID
-        await db.collection('userSetting').doc(userId).set(userQuestions);
+        await db.collection('userSetting').doc(userId).set(userConfig);
         
-        alert('Questions saved successfully!');
+        alert('Configuration saved successfully!');
     } catch (error) {
-        alert(`Failed to save questions: ${error.message}`);
+        alert(`Failed to save configuration: ${error.message}`);
     }
 });
 
@@ -287,20 +290,24 @@ function analyzeSheetFormat(headers, data) {
     console.log('Analyzing sheet format...');
     console.log('Headers received:', headers);
     
-    // Pattern to match trainer names followed by numbers (e.g., "John1", "Mary2", "Trainer_Name3")
-    const trainerPattern = /^(.+?)(\d+)$/;
+    // Pattern to match trainer names followed by any number (e.g., "John1", "Mary2", "suneesh thampi 10")
+    // Modified to handle names with spaces followed by optional space and any digits
+    const trainerPattern = /^(.+?)\s*(\d+)$/;
     const trainerNames = [];
     
     // Generic patterns to exclude (these are not trainer names)
     const excludePatterns = ['name', 'column', 'field', 'data', 'value', 'item', 'entry'];
     
-    // Check headers for trainer name + number pattern
+    // Check all headers in a single loop
     headers.forEach(header => {
         console.log('Checking header:', header);
+        
+        // Check if this header matches the pattern with number
         const match = header.match(trainerPattern);
         if (match) {
             console.log('Pattern match found:', match);
             const trainerName = match[1].trim().toLowerCase();
+            const number = parseInt(match[2]);
             
             // Check if this is a generic pattern that should be excluded
             const isGenericPattern = excludePatterns.some(pattern => 
@@ -314,11 +321,34 @@ function analyzeSheetFormat(headers, data) {
                 const originalTrainerName = match[1].trim();
                 if (originalTrainerName && !trainerNames.includes(originalTrainerName)) {
                     trainerNames.push(originalTrainerName);
-                    console.log('Added trainer name:', originalTrainerName);
+                    console.log('Added trainer name from numbered pattern:', originalTrainerName);
                 }
             }
         } else {
-            console.log('No pattern match for:', header);
+            // Check if this is a base trainer name (without number) that has numbered versions
+            const potentialTrainer = header.trim();
+            const hasValidNumberedVersions = headers.some(h => {
+                const match = h.match(/^(.+?)\s*(\d+)$/);
+                if (match) {
+                    const baseName = match[1].trim();
+                    return baseName === potentialTrainer;
+                }
+                return false;
+            });
+            
+            if (hasValidNumberedVersions) {
+                const trainerNameLower = potentialTrainer.toLowerCase();
+                const isGenericPattern = excludePatterns.some(pattern => 
+                    trainerNameLower === pattern || trainerNameLower.startsWith(pattern)
+                );
+                
+                if (!isGenericPattern && !trainerNames.includes(potentialTrainer)) {
+                    trainerNames.push(potentialTrainer);
+                    console.log('Added base trainer name:', potentialTrainer);
+                }
+            } else {
+                console.log('No pattern match for:', header);
+            }
         }
     });
     
@@ -490,48 +520,119 @@ function calculatePhaseScores(selectedTrainer, headers, data) {
         'poor': 1
     };
     
-    // Find columns for the selected trainer
-    const trainerColumns = headers.filter(header => {
-        const match = header.match(/^(.+?)(\d+)$/);
+    // Find columns for the selected trainer (including base name and numbered versions)
+    const trainerColumns = [];
+    
+    // First, look for the base trainer name (corresponds to Q1)
+    if (headers.includes(selectedTrainer)) {
+        trainerColumns.push(selectedTrainer);
+    }
+    
+    // Then, look for all numbered versions dynamically
+    const numberedColumns = [];
+    
+    // Find all headers that match the trainer name followed by any number
+    headers.forEach(header => {
+        const match = header.match(/^(.+?)\s*(\d+)$/);
         if (match) {
-            const trainerName = match[1].trim();
-            return trainerName === selectedTrainer;
+            const baseName = match[1].trim();
+            const number = parseInt(match[2]);
+            
+            // If this header belongs to our selected trainer
+            if (baseName === selectedTrainer) {
+                numberedColumns.push({ column: header, number: number });
+                console.log(`Found numbered column: "${header}" with number ${number}`);
+            }
         }
-        return false;
     });
     
-    console.log('Trainer columns found:', trainerColumns);
+    // Sort numbered columns by their number
+    numberedColumns.sort((a, b) => a.number - b.number);
+    
+    // Add sorted numbered columns to trainer columns
+    numberedColumns.forEach(item => {
+        trainerColumns.push(item.column);
+    });
+    
+    console.log('All trainer columns found:', trainerColumns);
+    console.log('Expected columns: base name + numbered versions');
     
     if (trainerColumns.length === 0) {
         console.error('No columns found for trainer:', selectedTrainer);
         return null;
     }
     
-    // Count ratings for this trainer across all their columns
-    const ratingCounts = {
-        'excellent': 0,
+    // Get questions from user configuration (extend as needed for more columns)
+    const questions = [
+        q1Input.value.trim() || 'Question 1',
+        q2Input.value.trim() || 'Question 2', 
+        q3Input.value.trim() || 'Question 3',
+        q4Input.value.trim() || 'Question 4'
+    ];
+    
+    // Extend questions array if we have more columns than configured questions
+    while (questions.length < trainerColumns.length) {
+        questions.push(`Question ${questions.length + 1}`);
+    }
+    
+    // Initialize question-wise rating counts - map each trainer column to corresponding question
+    const questionRatings = [];
+    trainerColumns.forEach((column, index) => {
+        // Map columns to questions: 
+        // suneesh thampi -> Q1, suneesh thampi1 -> Q2, suneesh thampi2 -> Q3, suneesh thampi3 -> Q4
+        // So the question index matches the column index directly
+        const questionData = {
+            question: questions[index] || `Question ${index + 1}`,
+            column: column,
+            excellent: 0,
+            'very good': 0,
+            good: 0,
+            satisfactory: 0,
+            poor: 0,
+            total: 0
+        };
+        questionRatings.push(questionData);
+        console.log(`Mapped: Column "${column}" -> Question ${index + 1}: "${questionData.question}"`);
+    });
+    
+    console.log('Total questions mapped:', questionRatings.length);
+    console.log('Question breakdown structure:', questionRatings.map(q => ({ column: q.column, question: q.question })));
+    
+    // Overall rating counts
+    const overallRatingCounts = {
+        excellent: 0,
         'very good': 0,
-        'good': 0,
-        'satisfactory': 0,
-        'poor': 0,
-        'total': 0
+        good: 0,
+        satisfactory: 0,
+        poor: 0,
+        total: 0
     };
     
     let totalScore = 0;
     let totalEntries = 0;
+    let traineeCount = data.length;
     
     // Process each row of data
     data.forEach((row, rowIndex) => {
-        trainerColumns.forEach(column => {
+        trainerColumns.forEach((column, columnIndex) => {
             const cellValue = row[column];
             if (cellValue && typeof cellValue === 'string') {
                 const rating = cellValue.toLowerCase().trim();
                 
                 if (ratingScores.hasOwnProperty(rating)) {
-                    ratingCounts[rating]++;
-                    ratingCounts.total++;
+                    // Update question-specific counts
+                    if (questionRatings[columnIndex]) {
+                        questionRatings[columnIndex][rating]++;
+                        questionRatings[columnIndex].total++;
+                    }
+                    
+                    // Update overall counts
+                    overallRatingCounts[rating]++;
+                    overallRatingCounts.total++;
+                    
                     totalScore += ratingScores[rating];
                     totalEntries++;
+                    
                     console.log(`Row ${rowIndex + 1}, Column ${column}: ${rating} (${ratingScores[rating]} points)`);
                 }
             }
@@ -539,19 +640,25 @@ function calculatePhaseScores(selectedTrainer, headers, data) {
     });
     
     // Calculate overall rating
-    const overallScore = totalEntries > 0 ? (totalScore / totalEntries).toFixed(2) : 0;
+    const overallScore = totalEntries > 0 ? parseFloat((totalScore / totalEntries).toFixed(2)) : 0;
     
-    const result = {
-        trainer: selectedTrainer,
-        ratingCounts: ratingCounts,
+    // Create comprehensive trainer data object
+    const trainerData = {
+        trainerName: selectedTrainer,
+        ilpBatch: ilpBatchInput.value.trim() || 'Not specified',
+        traineeCount: traineeCount,
+        overallScore: overallScore,
+        overallRatingCounts: overallRatingCounts,
+        questionBreakdown: questionRatings,
+        sheetType: 'phase',
         totalScore: totalScore,
         totalEntries: totalEntries,
-        overallScore: parseFloat(overallScore),
-        columns: trainerColumns
+        columns: trainerColumns,
+        generatedAt: new Date().toISOString()
     };
     
-    console.log('Phase feedback calculation result:', result);
-    return result;
+    console.log('Phase feedback trainer data object:', trainerData);
+    return trainerData;
 }
 
 // Function to calculate scores for individual feedback
@@ -567,31 +674,64 @@ function calculateIndividualScores(trainerName, headers, data) {
         'poor': 1
     };
     
-    // Count all ratings in the individual feedback form
-    const ratingCounts = {
-        'excellent': 0,
+    // Get questions from user configuration
+    const questions = [
+        q1Input.value.trim() || 'Question 1',
+        q2Input.value.trim() || 'Question 2', 
+        q3Input.value.trim() || 'Question 3',
+        q4Input.value.trim() || 'Question 4'
+    ].filter(q => q && q !== 'Question 1' && q !== 'Question 2' && q !== 'Question 3' && q !== 'Question 4');
+    
+    // For individual feedback, we'll analyze each column as a separate question
+    const questionRatings = [];
+    headers.forEach((header, index) => {
+        questionRatings.push({
+            question: questions[index] || header || `Question ${index + 1}`,
+            column: header,
+            excellent: 0,
+            'very good': 0,
+            good: 0,
+            satisfactory: 0,
+            poor: 0,
+            total: 0
+        });
+    });
+    
+    // Overall rating counts
+    const overallRatingCounts = {
+        excellent: 0,
         'very good': 0,
-        'good': 0,
-        'satisfactory': 0,
-        'poor': 0,
-        'total': 0
+        good: 0,
+        satisfactory: 0,
+        poor: 0,
+        total: 0
     };
     
     let totalScore = 0;
     let totalEntries = 0;
+    let traineeCount = data.length;
     
     // Process each row and column of data
     data.forEach((row, rowIndex) => {
-        headers.forEach(header => {
+        headers.forEach((header, headerIndex) => {
             const cellValue = row[header];
             if (cellValue && typeof cellValue === 'string') {
                 const rating = cellValue.toLowerCase().trim();
                 
                 if (ratingScores.hasOwnProperty(rating)) {
-                    ratingCounts[rating]++;
-                    ratingCounts.total++;
+                    // Update question-specific counts
+                    if (questionRatings[headerIndex]) {
+                        questionRatings[headerIndex][rating]++;
+                        questionRatings[headerIndex].total++;
+                    }
+                    
+                    // Update overall counts
+                    overallRatingCounts[rating]++;
+                    overallRatingCounts.total++;
+                    
                     totalScore += ratingScores[rating];
                     totalEntries++;
+                    
                     console.log(`Row ${rowIndex + 1}, Column ${header}: ${rating} (${ratingScores[rating]} points)`);
                 }
             }
@@ -599,19 +739,25 @@ function calculateIndividualScores(trainerName, headers, data) {
     });
     
     // Calculate overall rating
-    const overallScore = totalEntries > 0 ? (totalScore / totalEntries).toFixed(2) : 0;
+    const overallScore = totalEntries > 0 ? parseFloat((totalScore / totalEntries).toFixed(2)) : 0;
     
-    const result = {
-        trainer: trainerName,
-        ratingCounts: ratingCounts,
+    // Create comprehensive trainer data object
+    const trainerData = {
+        trainerName: trainerName,
+        ilpBatch: ilpBatchInput.value.trim() || 'Not specified',
+        traineeCount: traineeCount,
+        overallScore: overallScore,
+        overallRatingCounts: overallRatingCounts,
+        questionBreakdown: questionRatings,
+        sheetType: 'individual',
         totalScore: totalScore,
         totalEntries: totalEntries,
-        overallScore: parseFloat(overallScore),
-        headers: headers
+        headers: headers,
+        generatedAt: new Date().toISOString()
     };
     
-    console.log('Individual feedback calculation result:', result);
-    return result;
+    console.log('Individual feedback trainer data object:', trainerData);
+    return trainerData;
 }
 
 // Function to calculate overall scores based on sheet type
@@ -667,26 +813,28 @@ async function loadUserQuestions(userId) {
             // Document exists, populate the input fields
             const data = doc.data();
             
+            ilpBatchInput.value = data.ilpBatch || '';
             q1Input.value = data.q1 || '';
             q2Input.value = data.q2 || '';
             q3Input.value = data.q3 || '';
             q4Input.value = data.q4 || '';
             
-            console.log('User questions loaded successfully');
+            console.log('User configuration loaded successfully');
         } else {
             // Document doesn't exist, clear the input fields
             clearQuestionInputs();
-            console.log('No saved questions found for user');
+            console.log('No saved configuration found for user');
         }
     } catch (error) {
-        console.error('Error loading user questions:', error);
+        console.error('Error loading user configuration:', error);
         // Clear inputs if there's an error
         clearQuestionInputs();
     }
 }
 
-// Function to clear all question input fields
+// Function to clear all input fields
 function clearQuestionInputs() {
+    ilpBatchInput.value = '';
     q1Input.value = '';
     q2Input.value = '';
     q3Input.value = '';
