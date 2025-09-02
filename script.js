@@ -98,6 +98,7 @@ const signupButton = document.getElementById('signup-button');
 const logoutButton = document.getElementById('logout-button');
 const saveQuestionsButton = document.getElementById('save-questions');
 const csvFileInput = document.getElementById('csv-file');
+const generateReportButton = document.getElementById('generate-report');
 
 const loginEmail = document.getElementById('login-email');
 const loginPassword = document.getElementById('login-password');
@@ -212,6 +213,19 @@ csvFileInput.addEventListener('change', (event) => {
     
     console.log('Excel file selected:', file.name);
     parseExcelFile(file);
+});
+
+// Wire Up the Generate Report Button
+generateReportButton.addEventListener('click', () => {
+    // Calculate scores automatically for PDF generation
+    const result = calculateOverallScores();
+    if (!result) {
+        return; // Calculation failed
+    }
+    
+    // TODO: Implement PDF generation with calculated scores
+    console.log('Scores calculated for PDF generation:', result);
+    alert('PDF generation will be implemented next. Scores have been calculated and are ready for the PDF!');
 });
 
 // Function to parse Excel files using SheetJS
@@ -461,6 +475,186 @@ function logParsedData(headers, data) {
     console.log('Number of rows (excluding header):', data.length);
     console.log('First few rows of data:', data.slice(0, 3));
     console.log('All data:', data);
+}
+
+// Function to calculate scores for phase feedback (per trainer)
+function calculatePhaseScores(selectedTrainer, headers, data) {
+    console.log('Calculating phase scores for trainer:', selectedTrainer);
+    
+    // Rating mapping
+    const ratingScores = {
+        'excellent': 5,
+        'very good': 4,
+        'good': 3,
+        'satisfactory': 2,
+        'poor': 1
+    };
+    
+    // Find columns for the selected trainer
+    const trainerColumns = headers.filter(header => {
+        const match = header.match(/^(.+?)(\d+)$/);
+        if (match) {
+            const trainerName = match[1].trim();
+            return trainerName === selectedTrainer;
+        }
+        return false;
+    });
+    
+    console.log('Trainer columns found:', trainerColumns);
+    
+    if (trainerColumns.length === 0) {
+        console.error('No columns found for trainer:', selectedTrainer);
+        return null;
+    }
+    
+    // Count ratings for this trainer across all their columns
+    const ratingCounts = {
+        'excellent': 0,
+        'very good': 0,
+        'good': 0,
+        'satisfactory': 0,
+        'poor': 0,
+        'total': 0
+    };
+    
+    let totalScore = 0;
+    let totalEntries = 0;
+    
+    // Process each row of data
+    data.forEach((row, rowIndex) => {
+        trainerColumns.forEach(column => {
+            const cellValue = row[column];
+            if (cellValue && typeof cellValue === 'string') {
+                const rating = cellValue.toLowerCase().trim();
+                
+                if (ratingScores.hasOwnProperty(rating)) {
+                    ratingCounts[rating]++;
+                    ratingCounts.total++;
+                    totalScore += ratingScores[rating];
+                    totalEntries++;
+                    console.log(`Row ${rowIndex + 1}, Column ${column}: ${rating} (${ratingScores[rating]} points)`);
+                }
+            }
+        });
+    });
+    
+    // Calculate overall rating
+    const overallScore = totalEntries > 0 ? (totalScore / totalEntries).toFixed(2) : 0;
+    
+    const result = {
+        trainer: selectedTrainer,
+        ratingCounts: ratingCounts,
+        totalScore: totalScore,
+        totalEntries: totalEntries,
+        overallScore: parseFloat(overallScore),
+        columns: trainerColumns
+    };
+    
+    console.log('Phase feedback calculation result:', result);
+    return result;
+}
+
+// Function to calculate scores for individual feedback
+function calculateIndividualScores(trainerName, headers, data) {
+    console.log('Calculating individual scores for trainer:', trainerName);
+    
+    // Rating mapping
+    const ratingScores = {
+        'excellent': 5,
+        'very good': 4,
+        'good': 3,
+        'satisfactory': 2,
+        'poor': 1
+    };
+    
+    // Count all ratings in the individual feedback form
+    const ratingCounts = {
+        'excellent': 0,
+        'very good': 0,
+        'good': 0,
+        'satisfactory': 0,
+        'poor': 0,
+        'total': 0
+    };
+    
+    let totalScore = 0;
+    let totalEntries = 0;
+    
+    // Process each row and column of data
+    data.forEach((row, rowIndex) => {
+        headers.forEach(header => {
+            const cellValue = row[header];
+            if (cellValue && typeof cellValue === 'string') {
+                const rating = cellValue.toLowerCase().trim();
+                
+                if (ratingScores.hasOwnProperty(rating)) {
+                    ratingCounts[rating]++;
+                    ratingCounts.total++;
+                    totalScore += ratingScores[rating];
+                    totalEntries++;
+                    console.log(`Row ${rowIndex + 1}, Column ${header}: ${rating} (${ratingScores[rating]} points)`);
+                }
+            }
+        });
+    });
+    
+    // Calculate overall rating
+    const overallScore = totalEntries > 0 ? (totalScore / totalEntries).toFixed(2) : 0;
+    
+    const result = {
+        trainer: trainerName,
+        ratingCounts: ratingCounts,
+        totalScore: totalScore,
+        totalEntries: totalEntries,
+        overallScore: parseFloat(overallScore),
+        headers: headers
+    };
+    
+    console.log('Individual feedback calculation result:', result);
+    return result;
+}
+
+// Function to calculate overall scores based on sheet type
+function calculateOverallScores() {
+    console.log('Calculating overall scores...');
+    
+    // Check if we have the necessary data
+    if (!window.sheetType || !window.sheetData || !window.sheetHeaders) {
+        console.error('Missing required data for calculation');
+        alert('Please upload and select a file first.');
+        return null;
+    }
+    
+    let result = null;
+    
+    if (window.sheetType === 'phase') {
+        // Phase feedback calculation
+        if (!window.selectedTrainer) {
+            console.error('No trainer selected for phase feedback');
+            alert('Please select a trainer first.');
+            return null;
+        }
+        
+        result = calculatePhaseScores(window.selectedTrainer, window.sheetHeaders, window.sheetData);
+        
+    } else if (window.sheetType === 'individual') {
+        // Individual feedback calculation
+        if (!window.selectedTrainer) {
+            console.error('No trainer name entered for individual feedback');
+            alert('Please enter a trainer name first.');
+            return null;
+        }
+        
+        result = calculateIndividualScores(window.selectedTrainer, window.sheetHeaders, window.sheetData);
+    }
+    
+    if (result) {
+        // Store results for PDF generation
+        window.calculationResults = result;
+        console.log('Scores calculated successfully for PDF generation');
+    }
+    
+    return result;
 }
 
 // Function to load user's saved questions from Firestore
