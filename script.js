@@ -82,12 +82,14 @@ if (document.readyState === 'loading') {
 }
 
 // DOM Elements - will be initialized after DOM is ready
-let authContainer, signupContainer, appContainer;
+let authContainer, signupContainer, appContainer, trainerSelection, trainerDropdown;
 
 function initializeDOMElements() {
     authContainer = document.getElementById('auth-container');
     signupContainer = document.getElementById('signup-container');
     appContainer = document.getElementById('app-container');
+    trainerSelection = document.getElementById('trainer-selection');
+    trainerDropdown = document.getElementById('trainer-dropdown');
 }
 
 // Get DOM Element References
@@ -95,6 +97,7 @@ const loginButton = document.getElementById('login-button');
 const signupButton = document.getElementById('signup-button');
 const logoutButton = document.getElementById('logout-button');
 const saveQuestionsButton = document.getElementById('save-questions');
+const csvFileInput = document.getElementById('csv-file');
 
 const loginEmail = document.getElementById('login-email');
 const loginPassword = document.getElementById('login-password');
@@ -184,6 +187,281 @@ saveQuestionsButton.addEventListener('click', async () => {
         alert(`Failed to save questions: ${error.message}`);
     }
 });
+
+// Wire Up the Excel File Input
+csvFileInput.addEventListener('change', (event) => {
+    const file = event.target.files[0];
+    
+    // Hide trainer selection when new file is selected
+    trainerSelection.classList.add('hidden');
+    
+    if (!file) {
+        console.log('No file selected');
+        return;
+    }
+    
+    // Check if the file is Excel
+    const fileName = file.name.toLowerCase();
+    const isExcel = fileName.endsWith('.xlsx') || fileName.endsWith('.xls');
+    
+    if (!isExcel) {
+        alert('Please select an Excel file (.xlsx, .xls)');
+        event.target.value = ''; // Clear the input
+        return;
+    }
+    
+    console.log('Excel file selected:', file.name);
+    parseExcelFile(file);
+});
+
+// Function to parse Excel files using SheetJS
+function parseExcelFile(file) {
+    console.log('Parsing Excel file...');
+    
+    const reader = new FileReader();
+    
+    reader.onload = function(e) {
+        try {
+            const data = new Uint8Array(e.target.result);
+            const workbook = XLSX.read(data, { type: 'array' });
+            
+            // Get the first worksheet
+            const firstSheetName = workbook.SheetNames[0];
+            const worksheet = workbook.Sheets[firstSheetName];
+            
+            console.log('Available sheets:', workbook.SheetNames);
+            console.log('Using sheet:', firstSheetName);
+            
+            // Convert to JSON with headers
+            const jsonData = XLSX.utils.sheet_to_json(worksheet, { 
+                // header: 1, // Get as array of arrays first
+                defval: '' // Default value for empty cells
+            });
+            
+            if (jsonData.length === 0) {
+                console.warn('No data found in Excel file');
+                alert('No data found in Excel file');
+                return;
+            }
+            
+            // First row contains headers
+            const headers = Object.keys(jsonData[0]);
+
+            console.log('Excel parsing completed');
+            console.log('Headers:', headers);
+            console.log('Data:', jsonData);
+            
+            // Analyze the sheet format and set up UI accordingly
+            analyzeSheetFormat(headers, jsonData);
+            
+        } catch (error) {
+            console.error('Error parsing Excel file:', error);
+            alert('Error parsing Excel file. Please check the file format.');
+        }
+    };
+    
+    reader.onerror = function(error) {
+        console.error('Error reading file:', error);
+        alert('Error reading file.');
+    };
+    
+    reader.readAsArrayBuffer(file);
+}
+
+// Function to analyze sheet format and determine if it's phase or individual feedback
+function analyzeSheetFormat(headers, data) {
+    console.log('Analyzing sheet format...');
+    console.log('Headers received:', headers);
+    
+    // Pattern to match trainer names followed by numbers (e.g., "John1", "Mary2", "Trainer_Name3")
+    const trainerPattern = /^(.+?)(\d+)$/;
+    const trainerNames = [];
+    
+    // Generic patterns to exclude (these are not trainer names)
+    const excludePatterns = ['name', 'column', 'field', 'data', 'value', 'item', 'entry'];
+    
+    // Check headers for trainer name + number pattern
+    headers.forEach(header => {
+        console.log('Checking header:', header);
+        const match = header.match(trainerPattern);
+        if (match) {
+            console.log('Pattern match found:', match);
+            const trainerName = match[1].trim().toLowerCase();
+            
+            // Check if this is a generic pattern that should be excluded
+            const isGenericPattern = excludePatterns.some(pattern => 
+                trainerName === pattern || trainerName.startsWith(pattern)
+            );
+            
+            if (isGenericPattern) {
+                console.log('Excluding generic pattern:', header, '- detected as:', trainerName);
+            } else {
+                // Only add non-generic trainer names
+                const originalTrainerName = match[1].trim();
+                if (originalTrainerName && !trainerNames.includes(originalTrainerName)) {
+                    trainerNames.push(originalTrainerName);
+                    console.log('Added trainer name:', originalTrainerName);
+                }
+            }
+        } else {
+            console.log('No pattern match for:', header);
+        }
+    });
+    
+    console.log('Final trainer names array:', trainerNames);
+    
+    if (trainerNames.length > 0) {
+        // Phase feedback sheet detected
+        console.log('Phase feedback sheet detected');
+        console.log('Trainer names found:', trainerNames);
+        setupPhaseSelection(trainerNames, headers, data);
+    } else {
+        // Individual feedback sheet detected
+        console.log('Individual feedback sheet detected - no valid trainer patterns found');
+        setupIndividualSelection(headers, data);
+    }
+}
+
+// Function to setup UI for phase feedback (dropdown selection)
+function setupPhaseSelection(trainerNames, headers, data) {
+    console.log('Setting up phase selection...');
+    console.log('trainerSelection element:', trainerSelection);
+    
+    if (!trainerSelection) {
+        console.error('trainerSelection element not found!');
+        return;
+    }
+    
+    // Clear any existing content
+    trainerSelection.innerHTML = '';
+    
+    // Create label
+    const label = document.createElement('label');
+    label.setAttribute('for', 'trainer-dropdown');
+    label.textContent = 'Select Trainer:';
+    label.style.color = '#e0e0e0';
+    label.style.display = 'block';
+    label.style.marginBottom = '0.5rem';
+    
+    // Create dropdown
+    const dropdown = document.createElement('select');
+    dropdown.id = 'trainer-dropdown';
+    dropdown.style.backgroundColor = '#3d3d3d';
+    dropdown.style.color = '#e0e0e0';
+    dropdown.style.border = '1px solid #555';
+    dropdown.style.padding = '0.5rem';
+    dropdown.style.borderRadius = '4px';
+    dropdown.style.width = '100%';
+    dropdown.style.marginBottom = '1rem';
+    dropdown.disabled = false; // Enable for phase selection
+    
+    // Add default option
+    const defaultOption = document.createElement('option');
+    defaultOption.value = '';
+    defaultOption.textContent = 'Select a trainer...';
+    dropdown.appendChild(defaultOption);
+    
+    // Add trainer options
+    trainerNames.forEach(trainer => {
+        const option = document.createElement('option');
+        option.value = trainer;
+        option.textContent = trainer;
+        dropdown.appendChild(option);
+    });
+    
+    // Add event listener for selection
+    dropdown.addEventListener('change', (e) => {
+        const selectedTrainer = e.target.value;
+        if (selectedTrainer) {
+            console.log('Selected trainer:', selectedTrainer);
+            // Store the selection for later use
+            window.selectedTrainer = selectedTrainer;
+            window.sheetType = 'phase';
+            window.sheetData = data;
+            window.sheetHeaders = headers;
+        }
+    });
+    
+    // Append to trainer selection div
+    trainerSelection.appendChild(label);
+    trainerSelection.appendChild(dropdown);
+    
+    // Show the trainer selection
+    trainerSelection.classList.remove('hidden');
+    
+    console.log('Phase selection UI created successfully - dropdown enabled');
+}
+
+// Function to setup UI for individual feedback (input field)
+function setupIndividualSelection(headers, data) {
+    console.log('Setting up individual selection...');
+    console.log('trainerSelection element:', trainerSelection);
+    
+    if (!trainerSelection) {
+        console.error('trainerSelection element not found!');
+        return;
+    }
+    
+    // Clear any existing content
+    trainerSelection.innerHTML = '';
+    console.log('Cleared existing trainer selection content');
+    
+    // Create input label
+    const inputLabel = document.createElement('label');
+    inputLabel.setAttribute('for', 'trainer-input');
+    inputLabel.textContent = 'Enter Trainer Name:';
+    inputLabel.style.color = '#e0e0e0';
+    inputLabel.style.display = 'block';
+    inputLabel.style.marginBottom = '0.5rem';
+    
+    // Create input field
+    const input = document.createElement('input');
+    input.type = 'text';
+    input.id = 'trainer-input';
+    input.placeholder = 'Enter trainer name...';
+    input.style.width = '95%';
+    input.style.padding = '0.5rem';
+    input.style.marginBottom = '1rem';
+    input.style.border = '1px solid #555';
+    input.style.borderRadius = '4px';
+    input.style.backgroundColor = '#3d3d3d';
+    input.style.color = '#e0e0e0';
+    
+    // Add event listener for input
+    input.addEventListener('input', (e) => {
+        const trainerName = e.target.value.trim();
+        if (trainerName) {
+            console.log('Trainer name entered:', trainerName);
+            // Store the selection for later use
+            window.selectedTrainer = trainerName;
+            window.sheetType = 'individual';
+            window.sheetData = data;
+            window.sheetHeaders = headers;
+        }
+    });
+    
+    // Append elements to trainer selection div
+    trainerSelection.appendChild(inputLabel);
+    trainerSelection.appendChild(input);
+    
+    // Show the trainer selection
+    trainerSelection.classList.remove('hidden');
+    
+    console.log('Individual selection UI created successfully - text input only');
+    
+    // Store data immediately
+    window.sheetType = 'individual';
+    window.sheetData = data;
+    window.sheetHeaders = headers;
+}
+
+// Function to log parsed data in a consistent format
+function logParsedData(headers, data) {
+    console.log('Column headers:', headers);
+    console.log('Number of rows (excluding header):', data.length);
+    console.log('First few rows of data:', data.slice(0, 3));
+    console.log('All data:', data);
+}
 
 // Function to load user's saved questions from Firestore
 async function loadUserQuestions(userId) {
