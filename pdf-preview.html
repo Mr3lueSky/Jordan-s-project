@@ -1,0 +1,279 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PDF Template Preview</title>
+    <link rel="stylesheet" href="pdf-styles.css">
+    <style>
+        body {
+            background: #f0f0f0;
+            padding: 20px;
+        }
+        .preview-container {
+            max-width: 800px;
+            margin: 0 auto;
+            background: white;
+            box-shadow: 0 4px 20px rgba(0,0,0,0.1);
+            border-radius: 8px;
+            overflow: hidden;
+        }
+        .preview-header {
+            background: #34495e;
+            color: white;
+            padding: 20px;
+            text-align: center;
+        }
+        .preview-controls {
+            padding: 15px;
+            background: #ecf0f1;
+            border-bottom: 1px solid #bdc3c7;
+        }
+        .preview-controls button {
+            background: #3498db;
+            color: white;
+            border: none;
+            padding: 10px 20px;
+            border-radius: 5px;
+            cursor: pointer;
+            margin-right: 10px;
+        }
+        .preview-controls button:hover {
+            background: #2980b9;
+        }
+        .page-preview {
+            transform: scale(0.7);
+            transform-origin: top center;
+            margin-bottom: -100px;
+        }
+    </style>
+</head>
+<body>
+    <div class="preview-container">
+        <div class="preview-header">
+            <h1>PDF Template Preview</h1>
+            <p>This shows how your PDF will look with the current styling</p>
+        </div>
+        
+        <div class="preview-controls">
+            <button onclick="loadSampleData()">Load Sample Data</button>
+            <button onclick="togglePage1()">Show Page 1</button>
+            <button onclick="togglePage2()">Show Page 2</button>
+            <button onclick="generateActualPDF()">Generate PDF</button>
+        </div>
+        
+        <div id="template-preview" class="page-preview">
+            <!-- Template will be loaded here -->
+        </div>
+    </div>
+
+    <script>
+        // Sample data for preview
+        const sampleTrainerData = {
+            trainerName: "John Smith",
+            ilpBatch: "2024-25 Batch 1",
+            traineeCount: 25,
+            overallScore: 4.2,
+            overallRatingCounts: {
+                excellent: 8,
+                'very good': 12,
+                good: 4,
+                satisfactory: 1,
+                poor: 0
+            },
+            questionBreakdown: [
+                {
+                    question: "How would you rate the trainer's knowledge of the subject matter?",
+                    excellent: 10,
+                    'very good': 8,
+                    good: 5,
+                    satisfactory: 2,
+                    poor: 0,
+                    total: 25
+                },
+                {
+                    question: "How effectively did the trainer communicate complex concepts?",
+                    excellent: 6,
+                    'very good': 12,
+                    good: 5,
+                    satisfactory: 2,
+                    poor: 0,
+                    total: 25
+                },
+                {
+                    question: "How would you rate the overall training experience?",
+                    excellent: 8,
+                    'very good': 10,
+                    good: 6,
+                    satisfactory: 1,
+                    poor: 0,
+                    total: 25
+                }
+            ]
+        };
+
+        function loadSampleData() {
+            fetch('pdf-template.html')
+                .then(response => response.text())
+                .then(templateHtml => {
+                    // Replace template variables with sample data
+                    let populatedHtml = templateHtml
+                        .replace(/{{batchName}}/g, sampleTrainerData.ilpBatch)
+                        .replace(/{{trainerName}}/g, sampleTrainerData.trainerName)
+                        .replace(/{{traineeCount}}/g, sampleTrainerData.traineeCount.toString())
+                        .replace(/{{overallRating}}/g, sampleTrainerData.overallScore.toString())
+                        .replace(/{{generationDate}}/g, new Date().toLocaleDateString() + ' at ' + new Date().toLocaleTimeString());
+                    
+                    document.getElementById('template-preview').innerHTML = populatedHtml;
+                    
+                    // Populate dynamic content
+                    setTimeout(() => {
+                        populateDynamicContent(document, sampleTrainerData);
+                    }, 100);
+                });
+        }
+
+        function togglePage1() {
+            const pages = document.querySelectorAll('.page');
+            pages.forEach((page, index) => {
+                page.style.display = index === 0 ? 'block' : 'none';
+            });
+        }
+
+        function togglePage2() {
+            const pages = document.querySelectorAll('.page');
+            pages.forEach((page, index) => {
+                page.style.display = index === 1 ? 'block' : 'none';
+            });
+        }
+
+        function generateActualPDF() {
+            alert('This would generate the actual PDF using the main application');
+        }
+
+        // Copy the populate functions from main script
+        function populateDynamicContent(doc, trainerData) {
+            const overallChart = doc.getElementById('overall-chart');
+            if (overallChart && trainerData.overallRatingCounts) {
+                populateHorizontalChart(overallChart, trainerData.overallRatingCounts);
+            }
+            
+            const tableBody = doc.getElementById('table-body');
+            if (tableBody && trainerData.questionBreakdown) {
+                populateSummaryTable(tableBody, trainerData.questionBreakdown);
+            }
+            
+            const detailedSection = doc.getElementById('detailed-questions');
+            if (detailedSection && trainerData.questionBreakdown) {
+                populateDetailedQuestions(detailedSection, trainerData.questionBreakdown);
+            }
+        }
+
+        function populateHorizontalChart(container, ratingCounts) {
+            const ratings = [
+                { key: 'excellent', label: 'Excellent', class: 'excellent' },
+                { key: 'very good', label: 'Very Good', class: 'very-good' },
+                { key: 'good', label: 'Good', class: 'good' },
+                { key: 'satisfactory', label: 'Satisfactory', class: 'satisfactory' },
+                { key: 'poor', label: 'Poor', class: 'poor' }
+            ];
+            
+            const total = Object.values(ratingCounts).reduce((sum, count) => sum + count, 0);
+            
+            ratings.forEach(rating => {
+                const count = ratingCounts[rating.key] || 0;
+                const percentage = total > 0 ? (count / total) * 100 : 0;
+                
+                const row = document.createElement('div');
+                row.className = 'chart-row';
+                
+                row.innerHTML = `
+                    <div class="chart-label">${rating.label}</div>
+                    <div class="chart-bar-container">
+                        <div class="chart-bar ${rating.class}" style="width: ${percentage}%"></div>
+                    </div>
+                    <div class="chart-value">${count} (${percentage.toFixed(1)}%)</div>
+                `;
+                
+                container.appendChild(row);
+            });
+        }
+
+        function populateSummaryTable(tbody, questionBreakdown) {
+            questionBreakdown.forEach((question, index) => {
+                const avgScore = question.total > 0 ? 
+                    ((question.excellent * 5 + question['very good'] * 4 + question.good * 3 + question.satisfactory * 2 + question.poor * 1) / question.total).toFixed(2) : '0.00';
+                
+                const row = document.createElement('tr');
+                row.innerHTML = `
+                    <td>Q${index + 1}</td>
+                    <td>${question.question.length > 60 ? question.question.substring(0, 57) + '...' : question.question}</td>
+                    <td>${question.total}</td>
+                    <td>${avgScore}</td>
+                `;
+                
+                tbody.appendChild(row);
+            });
+        }
+
+        function populateDetailedQuestions(container, questionBreakdown) {
+            questionBreakdown.forEach((question, index) => {
+                const avgScore = question.total > 0 ? 
+                    ((question.excellent * 5 + question['very good'] * 4 + question.good * 3 + question.satisfactory * 2 + question.poor * 1) / question.total).toFixed(2) : '0.00';
+                
+                const questionDiv = document.createElement('div');
+                questionDiv.className = 'question-detail';
+                
+                const chartDiv = document.createElement('div');
+                chartDiv.className = 'question-chart horizontal-chart';
+                
+                const ratings = [
+                    { key: 'excellent', label: 'Excellent', class: 'excellent' },
+                    { key: 'very good', label: 'Very Good', class: 'very-good' },
+                    { key: 'good', label: 'Good', class: 'good' },
+                    { key: 'satisfactory', label: 'Satisfactory', class: 'satisfactory' },
+                    { key: 'poor', label: 'Poor', class: 'poor' }
+                ];
+                
+                ratings.forEach(rating => {
+                    const count = question[rating.key] || 0;
+                    const percentage = question.total > 0 ? (count / question.total) * 100 : 0;
+                    
+                    const row = document.createElement('div');
+                    row.className = 'chart-row';
+                    
+                    row.innerHTML = `
+                        <div class="chart-label">${rating.label}</div>
+                        <div class="chart-bar-container">
+                            <div class="chart-bar ${rating.class}" style="width: ${percentage}%"></div>
+                        </div>
+                        <div class="chart-value">${count} (${percentage.toFixed(1)}%)</div>
+                    `;
+                    
+                    chartDiv.appendChild(row);
+                });
+                
+                questionDiv.innerHTML = `
+                    <div class="question-title">Question ${index + 1}</div>
+                    <div class="question-text">${question.question}</div>
+                `;
+                
+                questionDiv.appendChild(chartDiv);
+                
+                const stats = document.createElement('div');
+                stats.className = 'question-stats';
+                stats.innerHTML = `
+                    <span>Total Responses: ${question.total}</span>
+                    <span>Average Score: ${avgScore}/5.0</span>
+                `;
+                questionDiv.appendChild(stats);
+                
+                container.appendChild(questionDiv);
+            });
+        }
+
+        // Load sample data on page load
+        window.onload = loadSampleData;
+    </script>
+</body>
+</html>

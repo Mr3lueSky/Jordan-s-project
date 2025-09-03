@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ILP Trainer Feedback Report</title>
+    <link rel="stylesheet" href="pdf-styles.css">
+</head>
+<body>
+    <!-- PAGE 1 -->
+    <div class="page page-1">
+        <!-- Header -->
+        <div class="header">
+            <h1 class="main-title">ILP TRAINER FEEDBACK DASHBOARD</h1>
+            <p class="subtitle">Performance Analytics Report</p>
+        </div>
+
+        <!-- Metrics Cards Row -->
+        <div class="metrics-row">
+            <div class="metric-card batch-card">
+                <div class="card-header">ILP BATCH</div>
+                <div class="card-content" id="batch-name">{{batchName}}</div>
+            </div>
+            <div class="metric-card trainer-card">
+                <div class="card-header">TRAINER NAME</div>
+                <div class="card-content" id="trainer-name">{{trainerName}}</div>
+            </div>
+            <div class="metric-card count-card">
+                <div class="card-header">TRAINEE COUNT</div>
+                <div class="card-content" id="trainee-count">{{traineeCount}}</div>
+            </div>
+            <div class="metric-card rating-card">
+                <div class="card-header">OVERALL RATING</div>
+                <div class="card-content" id="overall-rating">{{overallRating}}/5.0</div>
+            </div>
+        </div>
+
+        <!-- Overall Rating Distribution -->
+        <div class="section">
+            <h2 class="section-title">Overall Rating Distribution</h2>
+            <div class="chart-container">
+                <div id="overall-chart" class="horizontal-chart">
+                    <!-- Chart will be generated dynamically -->
+                </div>
+            </div>
+        </div>
+
+        <!-- Question Summary Table -->
+        <div class="section">
+            <h2 class="section-title">Question-wise Performance Summary</h2>
+            <div class="table-container">
+                <table id="summary-table" class="summary-table">
+                    <thead>
+                        <tr>
+                            <th>#</th>
+                            <th>Question</th>
+                            <th>Responses</th>
+                            <th>Avg Score</th>
+                        </tr>
+                    </thead>
+                    <tbody id="table-body">
+                        <!-- Table rows will be generated dynamically -->
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <!-- Footer -->
+        <div class="footer">
+            <span class="footer-left">Generated on: <span id="generation-date">{{generationDate}}</span></span>
+            <span class="footer-right">ILP Feedback Report System</span>
+        </div>
+    </div>
+
+    <!-- PAGE 2 -->
+    <div class="page page-2">
+        <!-- Page 2 Header -->
+        <div class="header small-header">
+            <h1 class="page-title">DETAILED RATING ANALYSIS</h1>
+        </div>
+
+        <!-- Detailed Questions -->
+        <div id="detailed-questions" class="detailed-section">
+            <!-- Question details will be generated dynamically -->
+        </div>
+
+        <!-- Footer -->
+        <div class="footer">
+            <span class="footer-left">Generated on: <span id="generation-date-2">{{generationDate}}</span></span>
+            <span class="footer-right">ILP Feedback Report System</span>
+        </div>
+    </div>
+</body>
+</html>
