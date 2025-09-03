@@ -254,6 +254,12 @@ label {
     flex-shrink: 0;
 }
 
+.total-responses {
+    font-weight: bold;
+    color: #164763;
+    font-size: 6px; /* Reduced font size */
+}
+
 .response-counts {
     display: flex;
     gap: 3px; /* Reduced gap */

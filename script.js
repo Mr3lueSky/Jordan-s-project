@@ -1459,95 +1459,116 @@ function drawModernHorizontalChart(doc, x, y, width, height, ratingCounts, color
 }
 
 function drawModernQuestionDetail(doc, x, y, width, height, questionData, index, colors) {
-    // Container
+    // Container with subtle shadow effect
     doc.setFillColor(255, 255, 255);
-    doc.roundedRect(x, y, width, height, 2, 2, 'F'); /* Reduced border radius */
+    doc.roundedRect(x, y, width, height, 2, 2, 'F');
     doc.setDrawColor(220, 220, 220);
     doc.roundedRect(x, y, width, height, 2, 2, 'S');
     
-    // Question Title and Text at the top
-    doc.setFontSize(8); /* Reduced font size */
+    // Question Header
+    doc.setFontSize(8);
     doc.setFont('helvetica', 'bold');
     doc.setTextColor(22, 72, 99);
-    doc.text(`Q${index}:`, x + 6, y + 8); /* Reduced positioning */
+    doc.text(`Question ${index}`, x + 4, y + 6);
     
-    // Question Text - smaller and better wrapped
-    doc.setFontSize(6); /* Further reduced font size */
+    // Question Text - improved formatting
+    doc.setFontSize(6);
     doc.setFont('helvetica', 'normal');
     doc.setTextColor(44, 62, 80);
-    const questionLines = doc.splitTextToSize(questionData.question, width - 12); /* Reduced width */
+    const questionLines = doc.splitTextToSize(questionData.question, width - 8);
     
-    // Only show first 1 line to save more space
-    const maxLines = 1; /* Reduced from 2 */
+    // Show up to 2 lines of question text
+    const maxLines = 2;
+    let questionEndY = y + 10;
     questionLines.slice(0, maxLines).forEach((line, lineIndex) => {
-        doc.text(line, x + 6, y + 13 + (lineIndex * 2)); /* Reduced positioning and spacing */
+        doc.text(line, x + 4, y + 10 + (lineIndex * 3));
+        questionEndY = y + 10 + (lineIndex * 3);
     });
     
-    // Bar graph in the middle
-    const chartY = y + 18; /* Reduced position */
+    // Bar chart section - occupying full width minus margins
+    const chartStartY = questionEndY + 4;
+    const chartMargin = 4; // Margin from card edges
+    const chartWidth = width - (2 * chartMargin); // Full width minus margins
     const ratings = ['excellent', 'very good', 'good', 'satisfactory', 'poor'];
+    const ratingLabels = ['Excellent', 'Very Good', 'Good', 'Satisfactory', 'Poor'];
     const total = questionData.total;
     
     if (total === 0) {
-        doc.setFontSize(5); /* Reduced font size */
+        doc.setFontSize(6);
         doc.setTextColor(150, 150, 150);
-        doc.text('No responses recorded', x + 6, chartY + 6); /* Adjusted positioning */
-        return;
+        doc.text('No responses recorded', x + chartMargin, chartStartY + 10);
+    } else {
+        const barHeight = 4; // Height of each bar
+        const barSpacing = 1; // Space between bars
+        let currentY = chartStartY;
+        
+        ratings.forEach((ratingKey, index) => {
+            const count = questionData[ratingKey] || 0;
+            const percentage = (count / total) * 100;
+            const barWidth = (percentage / 100) * chartWidth;
+            
+            // Rating label
+            doc.setFontSize(5);
+            doc.setFont('helvetica', 'normal');
+            doc.setTextColor(80, 80, 80);
+            doc.text(ratingLabels[index], x + chartMargin, currentY + 2.5);
+            
+            // Bar background (light gray)
+            doc.setFillColor(240, 240, 240);
+            doc.rect(x + chartMargin, currentY + 3, chartWidth, barHeight, 'F');
+            
+            // Bar fill (colored based on rating)
+            if (barWidth > 0) {
+                doc.setFillColor(...colors[ratingKey]);
+                doc.rect(x + chartMargin, currentY + 3, barWidth, barHeight, 'F');
+            }
+            
+            // Count text positioned intelligently to avoid overlap
+            doc.setFontSize(5);
+            doc.setFont('helvetica', 'bold');
+            doc.setTextColor(...colors[ratingKey]);
+            
+            // Calculate optimal position for count text
+            const textWidth = doc.getTextWidth(count.toString());
+            const barEndX = x + chartMargin + barWidth;
+            
+            // If bar is wide enough, place text inside the bar (near the end)
+            if (barWidth > 20 && textWidth < barWidth - 4) {
+                const insidePosition = barEndX - textWidth - 2;
+                doc.setTextColor(255, 255, 255); // White text inside colored bar
+                doc.text(count.toString(), insidePosition, currentY + 5.5);
+            } else {
+                // Place text outside the bar but ensure it stays within card boundaries
+                const outsidePosition = Math.min(barEndX + 3, x + width - chartMargin - textWidth - 2);
+                doc.setTextColor(...colors[ratingKey]); // Colored text outside bar
+                doc.text(count.toString(), outsidePosition, currentY + 5.5);
+            }
+            
+            currentY += barHeight + barSpacing + 3;
+        });
     }
     
-    const barHeight = 2; /* Further reduced bar height */
-    let currentY = chartY;
-    
-    ratings.forEach(ratingKey => {
-        const count = questionData[ratingKey] || 0;
-        const percentage = (count / total) * 100;
-        const barWidth = (percentage / 100) * (width - 20); /* Reduced chart width for compactness */
-        
-        // Bar background
-        doc.setFillColor(236, 240, 241);
-        doc.rect(x + 6, currentY, width - 12, barHeight, 'F'); /* Reduced margins */
-        
-        // Bar fill
-        if (barWidth > 0) {
-            doc.setFillColor(...colors[ratingKey]);
-            doc.rect(x + 6, currentY, barWidth, barHeight, 'F');
-        }
-        
-        currentY += barHeight + 0.5; /* Reduced spacing */
-    });
-    
-    // Response counts at the bottom
-    const responseY = y + height - 8; /* Reduced position */
-    doc.setFontSize(4); /* Further reduced font size */
-    doc.setFont('helvetica', 'normal');
-    doc.setTextColor(44, 62, 80);
-    
-    // Display ratings and counts in a compact format
-    let responseText = '';
-    ratings.forEach((ratingKey, idx) => {
-        const count = questionData[ratingKey] || 0;
-        if (idx > 0) responseText += ' | ';
-        responseText += `${ratingKey.charAt(0).toUpperCase()}:${count}`;
-    });
-    
-    // Split into two lines if too long
-    const responseLines = doc.splitTextToSize(responseText, width - 12); /* Reduced width */
-    responseLines.slice(0, 1).forEach((line, lineIndex) => { /* Show only 1 line */
-        doc.text(line, x + 6, responseY + (lineIndex * 2)); /* Reduced positioning */
-    });
-    
-    // Average score at the very bottom
-    const avgScore = ((questionData.excellent * 5 + questionData['very good'] * 4 + questionData.good * 3 + questionData.satisfactory * 2 + questionData.poor * 1) / total).toFixed(1);
-    doc.setFontSize(5); /* Reduced font size */
+    // Total responses at the bottom
+    const bottomY = y + height - 6;
+    doc.setFontSize(6);
     doc.setFont('helvetica', 'bold');
-    doc.setTextColor(127, 140, 141);
-    doc.text(`Avg: ${avgScore}/5.0`, x + 6, y + height - 2); /* Adjusted positioning */
+    doc.setTextColor(22, 72, 99);
+    doc.text(`Total Responses: ${total}`, x + 4, bottomY);
+    
+    // Average score at the bottom right
+    if (total > 0) {
+        const avgScore = ((questionData.excellent * 5 + questionData['very good'] * 4 + questionData.good * 3 + questionData.satisfactory * 2 + questionData.poor * 1) / total).toFixed(1);
+        doc.setFontSize(6);
+        doc.setFont('helvetica', 'bold');
+        doc.setTextColor(22, 72, 99);
+        doc.text(`Avg: ${avgScore}/5.0`, x + width - 20, bottomY);
+    }
 }
 
 // New function to draw questions in 2x2 grid layout
 function drawQuestionGrid(doc, x, y, contentWidth, questions, startIndex, colors, bgColor, textColor, margin, pageWidth, pageHeight) {
     const cardWidth = (contentWidth - 8) / 2; /* Further reduced spacing */
-    const cardHeight = 50; /* Further reduced height */
+    const cardHeight = 65; /* Increased height to accommodate new layout */
     const horizontalSpacing = 8; /* Further reduced spacing */
     const verticalSpacing = 6; /* Further reduced spacing */
     
@@ -1596,15 +1617,23 @@ function drawModernFooter(doc, pageWidth, pageHeight, textColor) {
 // New HTML to PDF generation function
 async function generateModernHTML2PDF(trainerData) {
     console.log('Generating PDF using HTML/CSS approach:', trainerData);
+    console.log('AI Summary (geminiSummary):', trainerData.geminiSummary);
     
     try {
         // Create the HTML content
+        console.log('Step 1: Generating HTML content...');
         const htmlContent = generatePDFHTML(trainerData);
+        console.log('Step 2: HTML content generated, length:', htmlContent.length);
         
         // Insert into the hidden container
         const pdfTemplate = document.getElementById('pdf-template');
+        if (!pdfTemplate) {
+            throw new Error('pdf-template element not found');
+        }
+        console.log('Step 3: Setting HTML content into template...');
         pdfTemplate.innerHTML = htmlContent;
         pdfTemplate.style.display = 'block'; // Temporarily show for rendering
+        console.log('Step 4: Template content set and displayed');
         
         // Show the jsPDF test button now that content is available
         
@@ -1659,7 +1688,7 @@ function showPDFPreview(trainerData, htmlContent) {
             <style>
                 body {
                     margin: 0;
-                    padding: 20px;
+                    padding: 10px;
                     font-family: Arial, sans-serif;
                     background: #f5f5f5;
                 }
@@ -1717,7 +1746,7 @@ function showPDFPreview(trainerData, htmlContent) {
                     width: 210mm; /* A4 width */
                     min-height: 297mm; /* A4 height */
                     box-sizing: border-box;
-                    padding: 8mm 6mm; /* Reduced padding for more space */
+                    padding: 0; /* Remove padding to eliminate blank space */
                 }
                 
                 .page-break {
@@ -1746,16 +1775,23 @@ function showPDFPreview(trainerData, htmlContent) {
                     .preview-header, .preview-actions, .status-indicator {
                         display: none !important;
                     }
+
+                    * {
+                        box-sizing: border-box;
+                        margin: 0;
+                        padding: 0;
+                    }
                     body {
                         background: white;
                         padding: 0;
                         margin: 0;
                     }
                     .pdf-container {
+                        box-sizing: border-box;
                         box-shadow: none;
                         border-radius: 0;
-                        width: 100%;
-                        padding: 6mm; /* Reduced padding */
+                        width: 95%;
+                        padding: 0; /* Remove padding for print */
                         margin: 0;
                         min-height: 100vh;
                     }
@@ -1780,9 +1816,8 @@ function showPDFPreview(trainerData, htmlContent) {
             </div>
             
             <div class="preview-actions">
-                <button id="generate-pdf-btn" class="generate-pdf-btn" onclick="generatePDFFromPreview()">📄 Generate PDF (html2pdf)</button>
-                <button id="generate-jspdf-btn" class="generate-pdf-btn" onclick="generatePDFWithJSPDF()" style="background: #9b59b6; margin-left: 10px;">📄 Generate PDF (jsPDF)</button>
-                <button class="close-btn" onclick="window.close()">❌ Close Preview</button>
+                <button id="generate-pdf-btn" class="generate-pdf-btn" onclick="generatePDFFromPreview()">📄 Generate PDF</button>
+                <button class="close-btn" onclick="window.close()">❌ Cancel Preview</button>
             </div>
             
             <div class="status-indicator" id="status-indicator">
@@ -1816,11 +1851,11 @@ function showPDFPreview(trainerData, htmlContent) {
                         
                         // Configure html2pdf options
                         const opt = {
-                            margin: [5, 5, 5, 5], /* Further reduced margins */
+                            margin: [0, 0, 0, 0], /* Further reduced margins */
                             filename: 'Trainer_Report_' + trainerData.trainerName.replace(/\\s+/g, '_') + '_' + new Date().toISOString().slice(0,10) + '.pdf',
                             image: { type: 'jpeg', quality: 0.95 },
                             html2canvas: { 
-                                scale: 2.5, // Increased scale for better quality
+                                scale: 2.5, // Restored scale for better quality
                                 useCORS: true,
                                 letterRendering: true,
                                 allowTaint: false,
@@ -1871,96 +1906,6 @@ function showPDFPreview(trainerData, htmlContent) {
                     }
                 }
                 
-                // New function to convert pdf-content-for-preview div to PDF using jsPDF
-                async function generatePDFWithJSPDF() {
-                    const generateBtn = document.getElementById('generate-pdf-btn');
-                    const statusIndicator = document.getElementById('status-indicator');
-                    
-                    generateBtn.disabled = true;
-                    generateBtn.textContent = 'Generating with jsPDF...';
-                    statusIndicator.style.display = 'block';
-                    
-                    try {
-                        console.log('Starting jsPDF conversion...');
-                        
-                        // Get the PDF content element
-                        const element = document.getElementById('pdf-content-for-preview');
-                        
-                        if (!element) {
-                            throw new Error('PDF content element not found');
-                        }
-                        
-                        // Create new jsPDF instance
-                        const { jsPDF } = window.jspdf;
-                        const doc = new jsPDF('p', 'mm', 'a4');
-                        
-                        // Convert HTML to canvas using html2canvas (required for jsPDF)
-                        const canvas = await html2canvas(element, {
-                            scale: 2,
-                            useCORS: true,
-                            letterRendering: true,
-                            allowTaint: false,
-                            backgroundColor: '#ffffff',
-                            logging: false,
-                            width: element.scrollWidth,
-                            height: element.scrollHeight
-                        });
-                        
-                        // Calculate dimensions
-                        const imgWidth = 190; // A4 width minus margins (210 - 20)
-                        const pageHeight = 277; // A4 height minus margins (297 - 20)
-                        const imgHeight = (canvas.height * imgWidth) / canvas.width;
-                        let heightLeft = imgHeight;
-                        let position = 10; // Top margin
-                        
-                        // Convert canvas to image data
-                        const imgData = canvas.toDataURL('image/jpeg', 0.95);
-                        
-                        // Add first page
-                        doc.addImage(imgData, 'JPEG', 10, position, imgWidth, imgHeight);
-                        heightLeft -= pageHeight;
-                        
-                        // Add additional pages if content is longer
-                        while (heightLeft > 0) {
-                            position = heightLeft - imgHeight + 10; // Adjust position for next page
-                            doc.addPage();
-                            doc.addImage(imgData, 'JPEG', 10, position, imgWidth, imgHeight);
-                            heightLeft -= pageHeight;
-                        }
-                        
-                        // Generate filename
-                        const filename = 'Trainer_Report_' + trainerData.trainerName.replace(/\\s+/g, '_') + '_' + new Date().toISOString().slice(0,10) + '.pdf';
-                        
-                        // Save the PDF
-                        doc.save(filename);
-                        
-                        statusIndicator.style.display = 'none';
-                        generateBtn.textContent = '✅ PDF Generated (jsPDF)';
-                        generateBtn.style.background = '#27ae60';
-                        
-                        console.log('PDF generated and downloaded successfully with jsPDF');
-                        
-                        setTimeout(() => {
-                            generateBtn.textContent = '📄 Generate PDF';
-                            generateBtn.style.background = '#3498db';
-                            generateBtn.disabled = false;
-                        }, 3000);
-                        
-                    } catch (error) {
-                        console.error('Error generating PDF with jsPDF:', error);
-                        statusIndicator.style.display = 'none';
-                        generateBtn.disabled = false;
-                        generateBtn.textContent = '❌ jsPDF Failed';
-                        generateBtn.style.background = '#e74c3c';
-                        alert('Error generating PDF with jsPDF: ' + error.message);
-                        
-                        setTimeout(() => {
-                            generateBtn.textContent = '📄 Generate PDF';
-                            generateBtn.style.background = '#3498db';
-                        }, 3000);
-                    }
-                }
-                
                 // Auto-focus on the window
                 window.focus();
             </script>
@@ -1973,6 +1918,15 @@ function showPDFPreview(trainerData, htmlContent) {
 
 // Function to download PDF (separated for reuse)
 async function downloadPDF(trainerData, element) {
+    console.log('Starting PDF download for:', trainerData.trainerName);
+    console.log('Element to convert:', element);
+    
+    if (!element) {
+        console.error('No element provided for PDF conversion');
+        alert('Error: No content element found for PDF generation');
+        return;
+    }
+    
     const opt = {
         margin: [5, 5, 5, 5], /* Further reduced margins for consistency */
         filename: `Trainer_Report_${trainerData.trainerName.replace(/\s+/g, '_')}_${new Date().toISOString().slice(0,10)}.pdf`,
@@ -1983,7 +1937,7 @@ async function downloadPDF(trainerData, element) {
             letterRendering: true,
             allowTaint: false,
             backgroundColor: '#ffffff',
-            logging: false
+            logging: true  // Enable html2canvas logging to help debug
         },
         jsPDF: { 
             unit: 'mm', 
@@ -1999,9 +1953,17 @@ async function downloadPDF(trainerData, element) {
         }
     };
     
-    await html2pdf().set(opt).from(element).save();
-    console.log('PDF downloaded successfully');
-    alert('PDF downloaded successfully!');
+    console.log('PDF options configured:', opt);
+    
+    try {
+        console.log('Starting html2pdf conversion...');
+        await html2pdf().set(opt).from(element).save();
+        console.log('PDF downloaded successfully');
+        alert('PDF downloaded successfully!');
+    } catch (error) {
+        console.error('Error during PDF generation:', error);
+        alert('Error generating PDF: ' + error.message);
+    }
 }
 
 // Function to get PDF styles for preview window
@@ -2010,9 +1972,9 @@ function getPDFStyles() {
         .pdf-header {
             background: linear-gradient(135deg, #164763 0%, #427d9d 100%);
             color: white;
-            padding: 10px 15px; /* Reduced padding */
+            padding: 15px; /* Adjusted padding */
             text-align: center;
-            margin: -8mm -6mm 15px -6mm; /* Match reduced container padding */
+            margin: 0 0 15px 0; /* Simplified margin */
             border-radius: 0;
         }
         .pdf-header h1 {
@@ -2028,7 +1990,7 @@ function getPDFStyles() {
             line-height: 1.1;
         }
         .pdf-content {
-            padding: 0 15px 15px 15px; /* Reduced padding */
+            padding: 15px; /* Add proper content padding */
         }
         .metrics-grid {
             display: grid;
@@ -2124,6 +2086,11 @@ function getPDFStyles() {
             margin-top: auto; /* Push to bottom of flex container */
             flex-shrink: 0; /* Prevent shrinking */
         }
+        .total-responses {
+            font-weight: bold;
+            color: #164763;
+            font-size: 6px; /* Reduced font size */
+        }
         .response-counts {
             display: flex;
             gap: 3px; /* Reduced gap */
@@ -2211,7 +2178,6 @@ function generatePDFHTML(trainerData) {
                 </div>
                 
                 <!-- AI Summary Section -->
-                <div class="page-break"></div>
                 ${generateAISummaryHTML(trainerData.geminiSummary)}
             </div>
         </div>
@@ -2231,16 +2197,10 @@ function generateQuestionCards(questions) {
                 <div class="question-header">Question ${index + 1}</div>
                 <div class="question-text">${question.question}</div>
                 <div class="chart-container">
-                    ${generateHorizontalChart(question)}
+                    ${generateFullWidthChart(question)}
                 </div>
                 <div class="response-summary">
-                    <div class="response-counts">
-                        <span>E: ${question.excellent || 0}</span>
-                        <span>VG: ${question['very good'] || 0}</span>
-                        <span>G: ${question.good || 0}</span>
-                        <span>S: ${question.satisfactory || 0}</span>
-                        <span>P: ${question.poor || 0}</span>
-                    </div>
+                    <div class="total-responses">Total Responses: ${total}</div>
                     <div class="avg-score">Avg: ${avgScore}/5.0</div>
                 </div>
             </div>
@@ -2248,7 +2208,47 @@ function generateQuestionCards(questions) {
     }).join('');
 }
 
-// Function to generate horizontal chart HTML
+// Function to generate full-width horizontal chart HTML
+function generateFullWidthChart(questionData) {
+    const ratings = ['excellent', 'very good', 'good', 'satisfactory', 'poor'];
+    const ratingLabels = ['Excellent', 'Very Good', 'Good', 'Satisfactory', 'Poor'];
+    const colors = {
+        'excellent': '#2ecc71',
+        'very good': '#3498db', 
+        'good': '#f1c40f',
+        'satisfactory': '#e67e22',
+        'poor': '#e74c3c'
+    };
+    
+    const total = questionData.total;
+    if (total === 0) {
+        return '<div style="text-align: center; color: #999; padding: 20px;">No responses recorded</div>';
+    }
+
+    console.log('Generating chart for question with total responses:', total);
+    
+    return `
+        <div style="padding: 8px; width: 100%;">
+            ${ratings.map((rating, index) => {
+                const count = questionData[rating] || 0;
+                const percentage = (count / total) * 100;
+                console.log(`Rating ${rating}: ${count} responses (${percentage.toFixed(1)}%)`);
+                
+                return `
+                    <div style="display: flex; align-items: center; margin-bottom: 4px; width: 100%;">
+                        <div style="width: 70px; font-size: 7px; color: #666; text-align: left; flex-shrink: 0;">${ratingLabels[index]}</div>
+                        <div style="flex: 1; background: #f0f0f0; height: 12px; border-radius: 6px; margin: 0 6px; position: relative; min-width: 60px;">
+                            <div style="width: ${percentage}%; background: ${colors[rating]}; height: 100%; border-radius: 6px;"></div>
+                        </div>
+                        <div style="width: 20px; font-size: 7px; color: ${colors[rating]}; font-weight: bold; text-align: right; flex-shrink: 0;">${count}</div>
+                    </div>
+                `;
+            }).join('')}
+        </div>
+    `;
+}
+
+// Function to generate horizontal chart HTML (keeping original for compatibility)
 function generateHorizontalChart(questionData) {
     const ratings = ['excellent', 'very good', 'good', 'satisfactory', 'poor'];
     const colors = {
@@ -2285,12 +2285,14 @@ function generateHorizontalChart(questionData) {
 
 // Function to generate AI summary HTML
 function generateAISummaryHTML(geminiSummary) {
-    if (!geminiSummary) {
+    if (!geminiSummary || geminiSummary.trim() === '') {
         return '';
     }
+
+    console.log('Generating AI Summary HTML for:', geminiSummary); // Debug log
     
     // Parse the summary
-    const summaryText = geminiSummary;
+    const summaryText = geminiSummary.trim();
     let wentWellMatch = summaryText.match(/(?:What went well|WHAT WENT WELL|POSITIVE FEEDBACK|STRENGTHS):?\s*([\s\S]*?)(?=(?:What needs improvement|WHAT NEEDS IMPROVEMENT|AREAS FOR IMPROVEMENT|IMPROVEMENT)|$)/i);
     let needsImprovementMatch = summaryText.match(/(?:What needs improvement|WHAT NEEDS IMPROVEMENT|AREAS FOR IMPROVEMENT|IMPROVEMENT):?\s*([\s\S]*?)$/i);
     
@@ -2302,36 +2304,51 @@ function generateAISummaryHTML(geminiSummary) {
     
     let summaryHTML = '<div class="section-header">AI-Generated Feedback Summary</div>';
     
-    if (wentWellMatch && wentWellMatch[1]) {
-        const wentWellText = wentWellMatch[1].trim();
-        const wentWellPoints = wentWellText.split('\n').filter(line => line.trim()).map(line => 
-            line.replace(/^[•\-\*]\s*/, '')
-        );
-        
+    // If we can't parse the sections, just show the raw summary
+    if (!wentWellMatch && !needsImprovementMatch) {
         summaryHTML += `
             <div class="summary-content">
-                <h3>What Went Well</h3>
-                <ul>
-                    ${wentWellPoints.map(point => `<li>${point}</li>`).join('')}
-                </ul>
+                <h3>Feedback Summary</h3>
+                <div style="white-space: pre-wrap; line-height: 1.4;">${summaryText}</div>
             </div>
         `;
+        return summaryHTML;
     }
     
-    if (needsImprovementMatch && needsImprovementMatch[1]) {
+    if (wentWellMatch && wentWellMatch[1] && wentWellMatch[1].trim()) {
+        const wentWellText = wentWellMatch[1].trim();
+        const wentWellPoints = wentWellText.split('\n').filter(line => line.trim()).map(line => 
+            line.replace(/^[•\-\*]\s*/, '').trim()
+        ).filter(point => point); // Remove empty points
+        
+        if (wentWellPoints.length > 0) {
+            summaryHTML += `
+                <div class="summary-content">
+                    <h3>What Went Well</h3>
+                    <ul>
+                        ${wentWellPoints.map(point => `<li>${point}</li>`).join('')}
+                    </ul>
+                </div>
+            `;
+        }
+    }
+    
+    if (needsImprovementMatch && needsImprovementMatch[1] && needsImprovementMatch[1].trim()) {
         const needsImprovementText = needsImprovementMatch[1].trim();
         const improvementPoints = needsImprovementText.split('\n').filter(line => line.trim()).map(line => 
-            line.replace(/^[•\-\*]\s*/, '')
-        );
+            line.replace(/^[•\-\*]\s*/, '').trim()
+        ).filter(point => point); // Remove empty points
         
-        summaryHTML += `
-            <div class="summary-content">
-                <h3>What Needs Improvement</h3>
-                <ul>
-                    ${improvementPoints.map(point => `<li>${point}</li>`).join('')}
-                </ul>
-            </div>
-        `;
+        if (improvementPoints.length > 0) {
+            summaryHTML += `
+                <div class="summary-content">
+                    <h3>What Needs Improvement</h3>
+                    <ul>
+                        ${improvementPoints.map(point => `<li>${point}</li>`).join('')}
+                    </ul>
+                </div>
+            `;
+        }
     }
     
     return summaryHTML;
