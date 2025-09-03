@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>jsPDF Test</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            padding: 20px;
+        }
+        #test-content {
+            border: 2px solid #164763;
+            padding: 20px;
+            margin: 20px 0;
+            background: #f8f9fa;
+        }
+        .button {
+            background: #3498db;
+            color: white;
+            padding: 10px 20px;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+            margin: 5px;
+        }
+        .button:hover {
+            background: #2980b9;
+        }
+        .jspdf-btn {
+            background: #9b59b6;
+        }
+        .jspdf-btn:hover {
+            background: #8e44ad;
+        }
+    </style>
+    <!-- Required libraries -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+</head>
+<body>
+    <h1>jsPDF Conversion Test</h1>
+    <p>This page tests the jsPDF conversion functionality.</p>
+    
+    <div class="buttons">
+        <button class="button jspdf-btn" onclick="testJsPDFConversion()">Test jsPDF Conversion</button>
+        <button class="button" onclick="addTestContent()">Add More Content</button>
+    </div>
+    
+    <div id="test-content">
+        <h2>Test Content for PDF Conversion</h2>
+        <p>This is a sample div that will be converted to PDF using jsPDF.</p>
+        <ul>
+            <li>Item 1: This is a test item</li>
+            <li>Item 2: Another test item</li>
+            <li>Item 3: One more item</li>
+        </ul>
+        <div style="background: #e74c3c; color: white; padding: 10px; margin: 10px 0;">
+            <strong>Important Notice:</strong> This is a styled div to test CSS rendering.
+        </div>
+    </div>
+
+    <script>
+        // Function to convert a div to PDF using jsPDF
+        async function convertDivToPDFWithJSPDF(elementId = 'test-content', filename = null) {
+            try {
+                console.log('Starting jsPDF conversion of element:', elementId);
+                
+                // Get the element to convert
+                const element = document.getElementById(elementId);
+                
+                if (!element) {
+                    throw new Error(`Element with ID '${elementId}' not found`);
+                }
+                
+                // Check if jsPDF is available
+                if (typeof window.jspdf === 'undefined') {
+                    throw new Error('jsPDF library not loaded. Please include jsPDF in your HTML.');
+                }
+                
+                // Check if html2canvas is available
+                if (typeof html2canvas === 'undefined') {
+                    throw new Error('html2canvas library not loaded. Please include html2canvas in your HTML.');
+                }
+                
+                // Create new jsPDF instance
+                const { jsPDF } = window.jspdf;
+                const doc = new jsPDF('p', 'mm', 'a4');
+                
+                // Convert HTML to canvas using html2canvas
+                const canvas = await html2canvas(element, {
+                    scale: 2,
+                    useCORS: true,
+                    letterRendering: true,
+                    allowTaint: false,
+                    backgroundColor: '#ffffff',
+                    logging: false,
+                    width: element.scrollWidth,
+                    height: element.scrollHeight
+                });
+                
+                // Calculate dimensions
+                const imgWidth = 190; // A4 width minus margins (210 - 20)
+                const pageHeight = 277; // A4 height minus margins (297 - 20)
+                const imgHeight = (canvas.height * imgWidth) / canvas.width;
+                let heightLeft = imgHeight;
+                let position = 10; // Top margin
+                
+                // Convert canvas to image data
+                const imgData = canvas.toDataURL('image/jpeg', 0.95);
+                
+                // Add first page
+                doc.addImage(imgData, 'JPEG', 10, position, imgWidth, imgHeight);
+                heightLeft -= pageHeight;
+                
+                // Add additional pages if content is longer
+                while (heightLeft > 0) {
+                    position = heightLeft - imgHeight + 10; // Adjust position for next page
+                    doc.addPage();
+                    doc.addImage(imgData, 'JPEG', 10, position, imgWidth, imgHeight);
+                    heightLeft -= pageHeight;
+                }
+                
+                // Generate filename if not provided
+                if (!filename) {
+                    const timestamp = new Date().toISOString().slice(0, 19).replace(/[:.]/g, '-');
+                    filename = `PDF_Export_${timestamp}.pdf`;
+                }
+                
+                // Save the PDF
+                doc.save(filename);
+                
+                console.log('PDF generated and downloaded successfully with jsPDF');
+                return { success: true, filename };
+                
+            } catch (error) {
+                console.error('Error converting div to PDF with jsPDF:', error);
+                throw error;
+            }
+        }
+
+        async function testJsPDFConversion() {
+            try {
+                await convertDivToPDFWithJSPDF('test-content', 'jsPDF_Test.pdf');
+                alert('jsPDF conversion successful! Check your downloads folder.');
+            } catch (error) {
+                alert('jsPDF conversion failed: ' + error.message);
+                console.error(error);
+            }
+        }
+
+        function addTestContent() {
+            const content = document.getElementById('test-content');
+            const newItem = document.createElement('div');
+            newItem.style.cssText = 'background: #27ae60; color: white; padding: 8px; margin: 5px 0; border-radius: 3px;';
+            newItem.innerHTML = `<strong>Dynamic Content ${Date.now()}:</strong> This content was added dynamically at ${new Date().toLocaleTimeString()}`;
+            content.appendChild(newItem);
+        }
+    </script>
+</body>
+</html>

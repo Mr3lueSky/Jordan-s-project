@@ -1,3 +1,45 @@
+// AI API Configuration - Easy to switch between providers
+const AI_CONFIG = {
+    // Set the active provider: 'mistral' or 'gemini'
+    activeProvider: 'mistral',
+    
+    mistral: {
+        apiKey: 'i8h15GMsuEs5ZzeCNcnQmgiim6sa7FHo', // Replace with your Mistral API key
+        endpoint: 'https://api.mistral.ai/v1/chat/completions',
+        model: 'mistral-medium'
+    },
+    
+    gemini: {
+        apiKey: 'AIzaSyCtDwJcsFzRpHUN4RxB5hKofmYZFxk8wYM',
+        endpoint: 'https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent',
+        model: 'gemini-1.5-flash'
+    }
+};
+
+// Helper function to switch AI providers
+function switchAIProvider(provider) {
+    if (provider === 'mistral' || provider === 'gemini') {
+        AI_CONFIG.activeProvider = provider;
+        console.log(`Switched to ${provider.toUpperCase()} API`);
+        return true;
+    } else {
+        console.error('Invalid provider. Use "mistral" or "gemini"');
+        return false;
+    }
+}
+
+// Helper function to update API keys
+function updateAPIKey(provider, newKey) {
+    if (AI_CONFIG[provider]) {
+        AI_CONFIG[provider].apiKey = newKey;
+        console.log(`Updated ${provider.toUpperCase()} API key`);
+        return true;
+    } else {
+        console.error(`Invalid provider: ${provider}`);
+        return false;
+    }
+}
+
 let app, auth, db;
 
 
@@ -72,6 +114,156 @@ function setupEventListeners() {
             authContainer.classList.remove('hidden');
         });
     }
+    
+    // Wire Up the Signup Button
+    if (signupButton) {
+        signupButton.addEventListener('click', async () => {
+            const email = signupEmail.value;
+            const password = signupPassword.value;
+
+            try {
+                await auth.createUserWithEmailAndPassword(email, password);
+                alert('Signup successful!');
+            } catch (error) {
+                alert(`Signup failed: ${error.message}`);
+            }
+        });
+    }
+
+    // Wire Up the Login Button
+    if (loginButton) {
+        loginButton.addEventListener('click', async () => {
+            const email = loginEmail.value;
+            const password = loginPassword.value;
+
+            try {
+                await auth.signInWithEmailAndPassword(email, password);
+                alert('Login successful!');
+            } catch (error) {
+                alert(`Login failed: ${error.message}`);
+            }
+        });
+    }
+
+    // Wire Up the Logout Button
+    if (logoutButton) {
+        logoutButton.addEventListener('click', async () => {
+            try {
+                await auth.signOut();
+                alert('Logout successful!');
+            } catch (error) {
+                alert(`Logout failed: ${error.message}`);
+            }
+        });
+    }
+
+    // Wire Up the Save Questions Button
+    if (saveQuestionsButton) {
+        saveQuestionsButton.addEventListener('click', async () => {
+            // Check if user is logged in
+            if (!auth.currentUser) {
+                alert('Please log in first to save configuration.');
+                return;
+            }
+
+            // Get values from input fields
+            const ilpBatch = ilpBatchInput.value.trim();
+            const q1 = q1Input.value.trim();
+            const q2 = q2Input.value.trim();
+            const q3 = q3Input.value.trim();
+            const q4 = q4Input.value.trim();
+
+            // Validate that at least ILP batch and one question are entered
+            if (!ilpBatch || (!q1 && !q2 && !q3 && !q4)) {
+                alert('Please enter ILP batch and at least one question before saving.');
+                return;
+            }
+
+            try {
+                // Get current user's UID
+                const userId = auth.currentUser.uid;
+                
+                // Create the user settings document
+                const userConfig = {
+                    ilpBatch: ilpBatch,
+                    q1: q1,
+                    q2: q2,
+                    q3: q3,
+                    q4: q4,
+                    updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+                };
+
+                // Save to Firestore using user's UID as document ID
+                await db.collection('userSetting').doc(userId).set(userConfig);
+                
+                alert('Configuration saved successfully!');
+            } catch (error) {
+                alert(`Failed to save configuration: ${error.message}`);
+            }
+        });
+    }
+
+    // Wire Up the Excel File Input
+    if (csvFileInput) {
+        csvFileInput.addEventListener('change', (event) => {
+            const file = event.target.files[0];
+            
+            // Hide trainer selection when new file is selected
+            trainerSelection.classList.add('hidden');
+            
+            if (!file) {
+                console.log('No file selected');
+                return;
+            }
+            
+            // Check if the file is Excel
+            const fileName = file.name.toLowerCase();
+            const isExcel = fileName.endsWith('.xlsx') || fileName.endsWith('.xls');
+            
+            if (!isExcel) {
+                alert('Please select an Excel file (.xlsx, .xls)');
+                event.target.value = ''; // Clear the input
+                return;
+            }
+            
+            console.log('Excel file selected:', file.name);
+            parseExcelFile(file);
+        });
+    }
+
+    // Wire Up the Generate Report Button
+    if (generateReportButton) {
+        generateReportButton.addEventListener('click', async () => {
+            // Show loading state
+            const originalText = generateReportButton.textContent;
+            generateReportButton.textContent = 'Generating Report... Please wait';
+            generateReportButton.disabled = true;
+            
+            try {
+                // First, calculate the scores (this includes waiting for Gemini API).
+                console.log('Starting calculation with Gemini API...');
+                const result = await calculateOverallScores();
+
+                // If calculation is successful, generate the PDF using HTML/CSS approach.
+                if (result) {
+                    console.log('Calculation complete. Gemini summary status:', result.geminiSummary ? 'Available' : 'Not available');
+                    // Store result globally for preview window access
+                    window.calculationResults = result;
+                    await generateModernHTML2PDF(result);
+                } else {
+                    // The calculateOverallScores function already shows alerts for specific errors.
+                    console.error('PDF generation aborted because calculation failed.');
+                }
+            } catch (error) {
+                console.error('Error during report generation:', error);
+                alert('Error generating report. Please check the console for details.');
+            } finally {
+                // Reset button state
+                generateReportButton.textContent = originalText;
+                generateReportButton.disabled = false;
+            }
+        });
+    }
 }
 
 // Initialize Firebase when DOM and config are ready
@@ -83,6 +275,9 @@ if (document.readyState === 'loading') {
 
 // DOM Elements - will be initialized after DOM is ready
 let authContainer, signupContainer, appContainer, trainerSelection, trainerDropdown;
+let loginButton, signupButton, logoutButton, saveQuestionsButton, csvFileInput, generateReportButton;
+let loginEmail, loginPassword, signupEmail, signupPassword;
+let ilpBatchInput, q1Input, q2Input, q3Input, q4Input;
 
 function initializeDOMElements() {
     authContainer = document.getElementById('auth-container');
@@ -90,163 +285,28 @@ function initializeDOMElements() {
     appContainer = document.getElementById('app-container');
     trainerSelection = document.getElementById('trainer-selection');
     trainerDropdown = document.getElementById('trainer-dropdown');
+    
+    // Button elements
+    loginButton = document.getElementById('login-button');
+    signupButton = document.getElementById('signup-button');
+    logoutButton = document.getElementById('logout-button');
+    saveQuestionsButton = document.getElementById('save-questions');
+    csvFileInput = document.getElementById('csv-file');
+    generateReportButton = document.getElementById('generate-report');
+    
+    // Input elements
+    loginEmail = document.getElementById('login-email');
+    loginPassword = document.getElementById('login-password');
+    signupEmail = document.getElementById('signup-email');
+    signupPassword = document.getElementById('signup-password');
+    
+    // Question input fields
+    ilpBatchInput = document.getElementById('ilp-batch');
+    q1Input = document.getElementById('q1');
+    q2Input = document.getElementById('q2');
+    q3Input = document.getElementById('q3');
+    q4Input = document.getElementById('q4');
 }
-
-// Get DOM Element References
-const loginButton = document.getElementById('login-button');
-const signupButton = document.getElementById('signup-button');
-const logoutButton = document.getElementById('logout-button');
-const saveQuestionsButton = document.getElementById('save-questions');
-const csvFileInput = document.getElementById('csv-file');
-const generateReportButton = document.getElementById('generate-report');
-
-const loginEmail = document.getElementById('login-email');
-const loginPassword = document.getElementById('login-password');
-const signupEmail = document.getElementById('signup-email');
-const signupPassword = document.getElementById('signup-password');
-
-// Question input fields
-const ilpBatchInput = document.getElementById('ilp-batch');
-const q1Input = document.getElementById('q1');
-const q2Input = document.getElementById('q2');
-const q3Input = document.getElementById('q3');
-const q4Input = document.getElementById('q4');
-
-// Wire Up the Signup Button
-signupButton.addEventListener('click', async () => {
-    const email = signupEmail.value;
-    const password = signupPassword.value;
-
-    try {
-        await auth.createUserWithEmailAndPassword(email, password);
-        alert('Signup successful!');
-    } catch (error) {
-        alert(`Signup failed: ${error.message}`);
-    }
-});
-
-// Wire Up the Login Button
-loginButton.addEventListener('click', async () => {
-    const email = loginEmail.value;
-    const password = loginPassword.value;
-
-    try {
-        await auth.signInWithEmailAndPassword(email, password);
-        alert('Login successful!');
-    } catch (error) {
-        alert(`Login failed: ${error.message}`);
-    }
-});
-
-// Wire Up the Logout Button
-logoutButton.addEventListener('click', async () => {
-    try {
-        await auth.signOut();
-        alert('Logout successful!');
-    } catch (error) {
-        alert(`Logout failed: ${error.message}`);
-    }
-});
-
-// Wire Up the Save Questions Button
-saveQuestionsButton.addEventListener('click', async () => {
-    // Check if user is logged in
-    if (!auth.currentUser) {
-        alert('Please log in first to save configuration.');
-        return;
-    }
-
-    // Get values from input fields
-    const ilpBatch = ilpBatchInput.value.trim();
-    const q1 = q1Input.value.trim();
-    const q2 = q2Input.value.trim();
-    const q3 = q3Input.value.trim();
-    const q4 = q4Input.value.trim();
-
-    // Validate that at least ILP batch and one question are entered
-    if (!ilpBatch || (!q1 && !q2 && !q3 && !q4)) {
-        alert('Please enter ILP batch and at least one question before saving.');
-        return;
-    }
-
-    try {
-        // Get current user's UID
-        const userId = auth.currentUser.uid;
-        
-        // Create the user settings document
-        const userConfig = {
-            ilpBatch: ilpBatch,
-            q1: q1,
-            q2: q2,
-            q3: q3,
-            q4: q4,
-            updatedAt: firebase.firestore.FieldValue.serverTimestamp()
-        };
-
-        // Save to Firestore using user's UID as document ID
-        await db.collection('userSetting').doc(userId).set(userConfig);
-        
-        alert('Configuration saved successfully!');
-    } catch (error) {
-        alert(`Failed to save configuration: ${error.message}`);
-    }
-});
-
-// Wire Up the Excel File Input
-csvFileInput.addEventListener('change', (event) => {
-    const file = event.target.files[0];
-    
-    // Hide trainer selection when new file is selected
-    trainerSelection.classList.add('hidden');
-    
-    if (!file) {
-        console.log('No file selected');
-        return;
-    }
-    
-    // Check if the file is Excel
-    const fileName = file.name.toLowerCase();
-    const isExcel = fileName.endsWith('.xlsx') || fileName.endsWith('.xls');
-    
-    if (!isExcel) {
-        alert('Please select an Excel file (.xlsx, .xls)');
-        event.target.value = ''; // Clear the input
-        return;
-    }
-    
-    console.log('Excel file selected:', file.name);
-    parseExcelFile(file);
-});
-
-// Wire Up the Generate Report Button
-generateReportButton.addEventListener('click', async () => {
-    // Show loading state
-    const originalText = generateReportButton.textContent;
-    generateReportButton.textContent = 'Generating Report... Please wait';
-    generateReportButton.disabled = true;
-    
-    try {
-        // First, calculate the scores (this includes waiting for Gemini API).
-        console.log('Starting calculation with Gemini API...');
-        const result = await calculateOverallScores();
-
-        // If calculation is successful, generate the PDF.
-        if (result) {
-            console.log('Calculation complete. Gemini summary status:', result.geminiSummary ? 'Available' : 'Not available');
-            generateModernPDF(result);
-        } else {
-            // The calculateOverallScores function already shows alerts for specific errors.
-            console.error('PDF generation aborted because calculation failed.');
-        }
-    } catch (error) {
-        console.error('Error during report generation:', error);
-        alert('Error generating report. Please check the console for details.');
-    } finally {
-        // Reset button state
-        generateReportButton.textContent = originalText;
-        generateReportButton.disabled = false;
-    }
-});
 
 // Function to parse Excel files using SheetJS
 function parseExcelFile(file) {
@@ -875,10 +935,10 @@ async function loadUserQuestions(userId) {
     }
 }
 
-// Function to call Gemini API for summarization
-async function summarizeWithGemini(positiveComments, improvementComments) {
-    const apiKey = 'AIzaSyCtDwJcsFzRpHUN4RxB5hKofmYZFxk8wYM'; // You'll need to add your API key here
-    const apiUrl = 'https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent';
+// Generic AI summarization function - supports both Mistral and Gemini
+async function summarizeWithAI(positiveComments, improvementComments) {
+    const config = AI_CONFIG[AI_CONFIG.activeProvider];
+    console.log(`Using ${AI_CONFIG.activeProvider.toUpperCase()} API for summarization...`);
     
     // Prepare the prompt
     const prompt = `
@@ -907,49 +967,97 @@ AREAS FOR IMPROVEMENT:
 
 Keep each point concise and specific.`;
 
-    const requestBody = {
-        contents: [{
-            parts: [{
-                text: prompt
-            }]
-        }]
-    };
-
     try {
-        console.log('Calling Gemini API with feedback data...');
+        console.log(`Calling ${AI_CONFIG.activeProvider.toUpperCase()} API with feedback data...`);
         console.log('Positive comments:', positiveComments.length, 'entries');
         console.log('Improvement comments:', improvementComments.length, 'entries');
         
-        const response = await fetch(`${apiUrl}?key=${apiKey}`, {
-            method: 'POST',
-            headers: {
-                'Content-Type': 'application/json',
-            },
-            body: JSON.stringify(requestBody)
-        });
-
-        if (!response.ok) {
-            console.error('API response not OK:', response.status, response.statusText);
-            throw new Error(`API request failed: ${response.status}`);
+        let response, data, summary;
+        
+        if (AI_CONFIG.activeProvider === 'mistral') {
+            // Mistral API call
+            const requestBody = {
+                model: config.model,
+                messages: [
+                    {
+                        role: "user",
+                        content: prompt
+                    }
+                ],
+                max_tokens: 1000,
+                temperature: 0.7
+            };
+            
+            response = await fetch(config.endpoint, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Authorization': `Bearer ${config.apiKey}`
+                },
+                body: JSON.stringify(requestBody)
+            });
+            
+            if (!response.ok) {
+                console.error('Mistral API response not OK:', response.status, response.statusText);
+                throw new Error(`Mistral API request failed: ${response.status}`);
+            }
+            
+            data = await response.json();
+            console.log('Raw Mistral API response:', data);
+            
+            if (!data.choices || !data.choices[0] || !data.choices[0].message || !data.choices[0].message.content) {
+                console.error('Invalid Mistral API response structure:', data);
+                throw new Error('Invalid Mistral API response structure');
+            }
+            
+            summary = data.choices[0].message.content;
+            
+        } else if (AI_CONFIG.activeProvider === 'gemini') {
+            // Gemini API call
+            const requestBody = {
+                contents: [{
+                    parts: [{
+                        text: prompt
+                    }]
+                }]
+            };
+            
+            response = await fetch(`${config.endpoint}?key=${config.apiKey}`, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                },
+                body: JSON.stringify(requestBody)
+            });
+            
+            if (!response.ok) {
+                console.error('Gemini API response not OK:', response.status, response.statusText);
+                throw new Error(`Gemini API request failed: ${response.status}`);
+            }
+            
+            data = await response.json();
+            console.log('Raw Gemini API response:', data);
+            
+            if (!data.candidates || !data.candidates[0] || !data.candidates[0].content || !data.candidates[0].content.parts || !data.candidates[0].content.parts[0]) {
+                console.error('Invalid Gemini API response structure:', data);
+                throw new Error('Invalid Gemini API response structure');
+            }
+            
+            summary = data.candidates[0].content.parts[0].text;
         }
-
-        const data = await response.json();
-        console.log('Raw Gemini API response:', data);
         
-        if (!data.candidates || !data.candidates[0] || !data.candidates[0].content || !data.candidates[0].content.parts || !data.candidates[0].content.parts[0]) {
-            console.error('Invalid API response structure:', data);
-            throw new Error('Invalid API response structure');
-        }
-        
-        const summary = data.candidates[0].content.parts[0].text;
-        
-        console.log('Gemini API Summary generated successfully:', summary);
+        console.log(`${AI_CONFIG.activeProvider.toUpperCase()} API Summary generated successfully:`, summary);
         return summary;
         
     } catch (error) {
-        console.error('Error calling Gemini API:', error);
-        return 'Unable to generate summary at this time. Please check your API key and internet connection.';
+        console.error(`Error calling ${AI_CONFIG.activeProvider.toUpperCase()} API:`, error);
+        return `Unable to generate summary at this time. Please check your ${AI_CONFIG.activeProvider.toUpperCase()} API key and internet connection.`;
     }
+}
+
+// Backward compatibility function (keeps old function name)
+async function summarizeWithGemini(positiveComments, improvementComments) {
+    return await summarizeWithAI(positiveComments, improvementComments);
 }
 
 // Function to extract feedback comments from specific columns
@@ -1017,10 +1125,10 @@ function generateModernPDF(trainerData) {
         const { jsPDF } = window.jspdf;
         const doc = new jsPDF('p', 'mm', 'a4');
         
-        // PDF dimensions
+        // PDF dimensions with reduced margins
         const pageWidth = 210;
         const pageHeight = 297;
-        const margin = 15;
+        const margin = 10; /* Reduced from 15 */
         const contentWidth = pageWidth - (2 * margin);
         
         // Professional color palette
@@ -1046,68 +1154,57 @@ function generateModernPDF(trainerData) {
         doc.setFillColor(...bgColor);
         doc.rect(0, 0, pageWidth, pageHeight, 'F');
         
-        // Header section - reduced height
+        // Header section - further reduced height
         doc.setFillColor(...primaryColor);
-        doc.rect(0, 0, pageWidth, 35, 'F');
+        doc.rect(0, 0, pageWidth, 25, 'F'); /* Reduced from 35 */
         
         // Add a subtle pattern or gradient to header (optional)
         doc.setFillColor(255, 255, 255, 0.1);
-        doc.rect(0, 0, pageWidth, 35, 'F');
+        doc.rect(0, 0, pageWidth, 25, 'F'); /* Reduced from 35 */
         
         // Main Title
         doc.setTextColor(0, 0, 0);
-        doc.setFontSize(22);
+        doc.setFontSize(18); /* Reduced from 22 */
         doc.setFont('helvetica', 'bold');
-        doc.text('Trainer Performance Report', pageWidth/2, 18, { align: 'center' });
+        doc.text('Trainer Performance Report', pageWidth/2, 15, { align: 'center' }); /* Adjusted position */
         
         // Subtitle
-        doc.setFontSize(11);
+        doc.setFontSize(9); /* Reduced from 11 */
         doc.setFont('helvetica', 'normal');
-        doc.text(`ILP Feedback Analysis: ${trainerData.ilpBatch}`, pageWidth/2, 27, { align: 'center' });
+        doc.text(`ILP Feedback Analysis: ${trainerData.ilpBatch}`, pageWidth/2, 21, { align: 'center' }); /* Adjusted position */
         
         // Reset text color
         doc.setTextColor(...textColor);
         
         // Key Metrics Section - adjusted position for smaller header
-        let yPos = 55;
-        const cardWidth = (contentWidth - 20) / 4;
-        const cardHeight = 30;
+        let yPos = 35; /* Reduced from 50 for smaller header */
+        const cardWidth = (contentWidth - 15) / 4; // Reduced spacing between cards
+        const cardHeight = 22; /* Further reduced height */
         
         // Card 1: Trainer Name
         drawModernCard(doc, margin, yPos, cardWidth, cardHeight, 'TRAINER', trainerData.trainerName, accentColor);
         
         // Card 2: Trainee Count
-        drawModernCard(doc, margin + cardWidth + 4, yPos, cardWidth, cardHeight, 'TRAINEES', trainerData.traineeCount.toString(), accentColor);
+        drawModernCard(doc, margin + cardWidth + 5, yPos, cardWidth, cardHeight, 'TRAINEES', trainerData.traineeCount.toString(), accentColor);
         
         // Card 3: Overall Rating
-        drawModernCard(doc, margin + (cardWidth + 4) * 2, yPos, cardWidth, cardHeight, 'OVERALL RATING', `${trainerData.overallScore}/5.0`, accentColor);
+        drawModernCard(doc, margin + (cardWidth + 5) * 2, yPos, cardWidth, cardHeight, 'OVERALL RATING', `${trainerData.overallScore}/5.0`, accentColor);
         
         // Card 4: Total Responses
-        drawModernCard(doc, margin + (cardWidth + 4) * 3, yPos, cardWidth, cardHeight, 'RESPONSES', trainerData.totalEntries.toString(), accentColor);
+        drawModernCard(doc, margin + (cardWidth + 5) * 3, yPos, cardWidth, cardHeight, 'RESPONSES', trainerData.totalEntries.toString(), accentColor);
         
-        yPos += 50;
+        yPos += 35; /* Reduced spacing after cards */
         
         // Detailed Question Analysis on Page 1
         drawModernSectionHeader(doc, margin, yPos, 'Detailed Question Analysis');
-        yPos += 15;
+        yPos += 10; /* Reduced spacing */
         
-        // Display all question details on the first page
-        trainerData.questionBreakdown.forEach((question, index) => {
-            if (yPos > 250) { // If running out of space, add a new page
-                doc.addPage();
-                // Add background to new page
-                doc.setFillColor(...bgColor);
-                doc.rect(0, 0, pageWidth, pageHeight, 'F');
-                doc.setTextColor(...textColor);
-                yPos = 30;
-            }
-            
-            drawModernQuestionDetail(doc, margin, yPos, contentWidth, 45, question, index + 1, {
-                excellent: excellentColor, 'very good': veryGoodColor, good: goodColor, satisfactory: satisfactoryColor, poor: poorColor
-            });
-            
-            yPos += 55; // Spacing between question cards
-        });
+        // Display questions in 2x2 grid layout
+        yPos = drawQuestionGrid(doc, margin, yPos, contentWidth, trainerData.questionBreakdown, 0, {
+            excellent: excellentColor, 'very good': veryGoodColor, good: goodColor, satisfactory: satisfactoryColor, poor: poorColor
+        }, bgColor, textColor, margin, pageWidth, pageHeight);
+        
+        yPos += 20; // Extra spacing before AI summary section
         
         // Add AI-Generated Feedback Summary Section
         console.log('Checking for Gemini summary in PDF generation...');
@@ -1364,73 +1461,123 @@ function drawModernHorizontalChart(doc, x, y, width, height, ratingCounts, color
 function drawModernQuestionDetail(doc, x, y, width, height, questionData, index, colors) {
     // Container
     doc.setFillColor(255, 255, 255);
-    doc.roundedRect(x, y, width, height, 3, 3, 'F');
+    doc.roundedRect(x, y, width, height, 2, 2, 'F'); /* Reduced border radius */
     doc.setDrawColor(220, 220, 220);
-    doc.roundedRect(x, y, width, height, 3, 3, 'S');
+    doc.roundedRect(x, y, width, height, 2, 2, 'S');
     
-    // Question Title
-    doc.setFontSize(10);
+    // Question Title and Text at the top
+    doc.setFontSize(8); /* Reduced font size */
     doc.setFont('helvetica', 'bold');
     doc.setTextColor(22, 72, 99);
-    doc.text(`Question ${index}:`, x + 8, y + 8);
+    doc.text(`Q${index}:`, x + 6, y + 8); /* Reduced positioning */
     
     // Question Text - smaller and better wrapped
-    doc.setFontSize(8);
+    doc.setFontSize(6); /* Further reduced font size */
     doc.setFont('helvetica', 'normal');
     doc.setTextColor(44, 62, 80);
-    const questionLines = doc.splitTextToSize(questionData.question, width - 16);
+    const questionLines = doc.splitTextToSize(questionData.question, width - 12); /* Reduced width */
     
-    // Only show first 2 lines to save space
-    const maxLines = 2;
+    // Only show first 1 line to save more space
+    const maxLines = 1; /* Reduced from 2 */
     questionLines.slice(0, maxLines).forEach((line, lineIndex) => {
-        doc.text(line, x + 8, y + 14 + (lineIndex * 3));
+        doc.text(line, x + 6, y + 13 + (lineIndex * 2)); /* Reduced positioning and spacing */
     });
     
-    // Chart - positioned closer to question text - reduced spacing
-    const chartY = y + 18;
+    // Bar graph in the middle
+    const chartY = y + 18; /* Reduced position */
     const ratings = ['excellent', 'very good', 'good', 'satisfactory', 'poor'];
     const total = questionData.total;
     
     if (total === 0) {
-        doc.setFontSize(7);
+        doc.setFontSize(5); /* Reduced font size */
         doc.setTextColor(150, 150, 150);
-        doc.text('No responses recorded', x + 8, chartY + 8);
+        doc.text('No responses recorded', x + 6, chartY + 6); /* Adjusted positioning */
         return;
     }
     
-    const barHeight = 2.5; // Smaller bar height for compact layout
+    const barHeight = 2; /* Further reduced bar height */
     let currentY = chartY;
     
     ratings.forEach(ratingKey => {
         const count = questionData[ratingKey] || 0;
         const percentage = (count / total) * 100;
-        const barWidth = (percentage / 100) * (width - 100); // Reduced chart width
+        const barWidth = (percentage / 100) * (width - 20); /* Reduced chart width for compactness */
         
-        doc.setFontSize(6);
-        doc.setTextColor(44, 62, 80);
-        doc.text(ratingKey.charAt(0).toUpperCase() + ratingKey.slice(1), x + 8, currentY + 2.5);
-        
+        // Bar background
         doc.setFillColor(236, 240, 241);
-        doc.rect(x + 50, currentY, width - 100, barHeight, 'F');
+        doc.rect(x + 6, currentY, width - 12, barHeight, 'F'); /* Reduced margins */
         
+        // Bar fill
         if (barWidth > 0) {
             doc.setFillColor(...colors[ratingKey]);
-            doc.rect(x + 50, currentY, barWidth, barHeight, 'F');
+            doc.rect(x + 6, currentY, barWidth, barHeight, 'F');
         }
         
-        doc.setFontSize(6);
-        doc.setTextColor(...colors[ratingKey]);
-        doc.text(`${count}`, x + width - 40, currentY + 2.5);
-        
-        currentY += barHeight + 1; // Reduced spacing
+        currentY += barHeight + 0.5; /* Reduced spacing */
     });
     
-    // Stats - positioned at bottom with smaller font
-    const avgScore = ((questionData.excellent * 5 + questionData['very good'] * 4 + questionData.good * 3 + questionData.satisfactory * 2 + questionData.poor * 1) / total).toFixed(2);
-    doc.setFontSize(7);
+    // Response counts at the bottom
+    const responseY = y + height - 8; /* Reduced position */
+    doc.setFontSize(4); /* Further reduced font size */
+    doc.setFont('helvetica', 'normal');
+    doc.setTextColor(44, 62, 80);
+    
+    // Display ratings and counts in a compact format
+    let responseText = '';
+    ratings.forEach((ratingKey, idx) => {
+        const count = questionData[ratingKey] || 0;
+        if (idx > 0) responseText += ' | ';
+        responseText += `${ratingKey.charAt(0).toUpperCase()}:${count}`;
+    });
+    
+    // Split into two lines if too long
+    const responseLines = doc.splitTextToSize(responseText, width - 12); /* Reduced width */
+    responseLines.slice(0, 1).forEach((line, lineIndex) => { /* Show only 1 line */
+        doc.text(line, x + 6, responseY + (lineIndex * 2)); /* Reduced positioning */
+    });
+    
+    // Average score at the very bottom
+    const avgScore = ((questionData.excellent * 5 + questionData['very good'] * 4 + questionData.good * 3 + questionData.satisfactory * 2 + questionData.poor * 1) / total).toFixed(1);
+    doc.setFontSize(5); /* Reduced font size */
     doc.setFont('helvetica', 'bold');
     doc.setTextColor(127, 140, 141);
-    doc.text(`Total: ${total} | Avg: ${avgScore}/5.0`, x + 8, y + height - 2);
+    doc.text(`Avg: ${avgScore}/5.0`, x + 6, y + height - 2); /* Adjusted positioning */
+}
+
+// New function to draw questions in 2x2 grid layout
+function drawQuestionGrid(doc, x, y, contentWidth, questions, startIndex, colors, bgColor, textColor, margin, pageWidth, pageHeight) {
+    const cardWidth = (contentWidth - 8) / 2; /* Further reduced spacing */
+    const cardHeight = 50; /* Further reduced height */
+    const horizontalSpacing = 8; /* Further reduced spacing */
+    const verticalSpacing = 6; /* Further reduced spacing */
+    
+    let currentY = y;
+    
+    // Draw questions in pairs (2 per row)
+    for (let i = startIndex; i < questions.length; i += 2) {
+        // Check if we need a new page
+        if (currentY + cardHeight + verticalSpacing > 250) {
+            doc.addPage();
+            doc.setFillColor(...bgColor);
+            doc.rect(0, 0, pageWidth, pageHeight, 'F');
+            doc.setTextColor(...textColor);
+            currentY = 30;
+        }
+        
+        // Draw first card (left)
+        const leftQuestion = questions[i];
+        drawModernQuestionDetail(doc, x, currentY, cardWidth, cardHeight, leftQuestion, i + 1, colors);
+        
+        // Draw second card (right) if it exists
+        if (i + 1 < questions.length) {
+            const rightQuestion = questions[i + 1];
+            drawModernQuestionDetail(doc, x + cardWidth + horizontalSpacing, currentY, cardWidth, cardHeight, rightQuestion, i + 2, colors);
+        }
+        
+        currentY += cardHeight + verticalSpacing;
+    }
+    
+    return currentY;
 }
 
 function drawModernFooter(doc, pageWidth, pageHeight, textColor) {
@@ -1445,6 +1592,842 @@ function drawModernFooter(doc, pageWidth, pageHeight, textColor) {
 
 // We will add the logic for signup, login, logout, saving questions, 
 // file parsing, AI integration, and PDF generation in this file.
+
+// New HTML to PDF generation function
+async function generateModernHTML2PDF(trainerData) {
+    console.log('Generating PDF using HTML/CSS approach:', trainerData);
+    
+    try {
+        // Create the HTML content
+        const htmlContent = generatePDFHTML(trainerData);
+        
+        // Insert into the hidden container
+        const pdfTemplate = document.getElementById('pdf-template');
+        pdfTemplate.innerHTML = htmlContent;
+        pdfTemplate.style.display = 'block'; // Temporarily show for rendering
+        
+        // Show the jsPDF test button now that content is available
+        
+        // Show preview and download options to user
+        const userChoice = confirm(
+            'PDF has been generated!\n\n' +
+            'Click "OK" to preview the PDF in a new window\n' +
+            'Click "Cancel" to download directly'
+        );
+        
+        if (userChoice) {
+            // User wants to preview first
+            showPDFPreview(trainerData, htmlContent);
+        } else {
+            // User wants to download directly
+            await downloadPDF(trainerData, pdfTemplate);
+        }
+        
+        // Hide the template again
+        pdfTemplate.style.display = 'none';
+        
+    } catch (error) {
+        console.error('Error generating HTML to PDF:', error);
+        alert('Error generating PDF. Please check the console for details.');
+    }
+}
+
+// Function to show PDF preview in new window
+function showPDFPreview(trainerData, htmlContent) {
+    // Create new window for preview
+    const previewWindow = window.open('', '_blank', 'width=900,height=700,scrollbars=yes,resizable=yes');
+    
+    if (!previewWindow) {
+        alert('Popup blocked! Please allow popups for this site and try again.');
+        return;
+    }
+    
+    // Write the preview content to the new window
+    previewWindow.document.write(`
+        <!DOCTYPE html>
+        <html lang="en">
+        <head>
+            <meta charset="UTF-8">
+            <meta name="viewport" content="width=device-width, initial-scale=1.0">
+            <title>PDF Preview - ${trainerData.trainerName}</title>
+            <!-- html2pdf library -->
+            <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+            <!-- jsPDF library -->
+            <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+            <!-- html2canvas library -->
+            <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+            <style>
+                body {
+                    margin: 0;
+                    padding: 20px;
+                    font-family: Arial, sans-serif;
+                    background: #f5f5f5;
+                }
+                .preview-header {
+                    background: #164763;
+                    color: white;
+                    padding: 15px;
+                    border-radius: 8px;
+                    margin-bottom: 20px;
+                    text-align: center;
+                }
+                .preview-actions {
+                    position: fixed;
+                    top: 20px;
+                    right: 20px;
+                    z-index: 1000;
+                    display: flex;
+                    flex-direction: column;
+                    gap: 10px;
+                }
+                .preview-actions button {
+                    padding: 10px 20px;
+                    border: none;
+                    border-radius: 5px;
+                    cursor: pointer;
+                    font-weight: bold;
+                    transition: all 0.3s ease;
+                }
+                .generate-pdf-btn {
+                    background: #3498db;
+                    color: white;
+                }
+                .download-btn {
+                    background: #2ecc71;
+                    color: white;
+                }
+                .close-btn {
+                    background: #e74c3c;
+                    color: white;
+                }
+                .preview-actions button:hover {
+                    opacity: 0.8;
+                    transform: translateY(-2px);
+                }
+                .preview-actions button:disabled {
+                    opacity: 0.5;
+                    cursor: not-allowed;
+                    transform: none;
+                }
+                .pdf-container {
+                    background: white;
+                    border-radius: 8px;
+                    box-shadow: 0 4px 8px rgba(0,0,0,0.1);
+                    margin: 0 auto;
+                    width: 210mm; /* A4 width */
+                    min-height: 297mm; /* A4 height */
+                    box-sizing: border-box;
+                    padding: 8mm 6mm; /* Reduced padding for more space */
+                }
+                
+                .page-break {
+                    page-break-before: always;
+                }
+                
+                /* Status indicator */
+                .status-indicator {
+                    position: fixed;
+                    top: 50%;
+                    left: 50%;
+                    transform: translate(-50%, -50%);
+                    background: rgba(0,0,0,0.8);
+                    color: white;
+                    padding: 20px;
+                    border-radius: 8px;
+                    display: none;
+                    z-index: 2000;
+                }
+                
+                /* Copy all the PDF styles */
+                ${getPDFStyles()}
+                
+                /* Print styles for PDF generation */
+                @media print {
+                    .preview-header, .preview-actions, .status-indicator {
+                        display: none !important;
+                    }
+                    body {
+                        background: white;
+                        padding: 0;
+                        margin: 0;
+                    }
+                    .pdf-container {
+                        box-shadow: none;
+                        border-radius: 0;
+                        width: 100%;
+                        padding: 6mm; /* Reduced padding */
+                        margin: 0;
+                        min-height: 100vh;
+                    }
+                    .page-break {
+                        page-break-before: always;
+                    }
+                    .question-card {
+                        page-break-inside: avoid;
+                        break-inside: avoid;
+                    }
+                    .summary-content {
+                        page-break-inside: avoid;
+                        break-inside: avoid;
+                    }
+                }
+            </style>
+        </head>
+        <body>
+            <div class="preview-header">
+                <h2>�️ Canvas PDF Preview - ${trainerData.trainerName}</h2>
+                <p>Content is rendered to canvas for pixel-perfect PDF generation</p>
+            </div>
+            
+            <div class="preview-actions">
+                <button id="generate-pdf-btn" class="generate-pdf-btn" onclick="generatePDFFromPreview()">📄 Generate PDF (html2pdf)</button>
+                <button id="generate-jspdf-btn" class="generate-pdf-btn" onclick="generatePDFWithJSPDF()" style="background: #9b59b6; margin-left: 10px;">📄 Generate PDF (jsPDF)</button>
+                <button class="close-btn" onclick="window.close()">❌ Close Preview</button>
+            </div>
+            
+            <div class="status-indicator" id="status-indicator">
+                <div>📄 Generating PDF...</div>
+                <div style="font-size: 12px; margin-top: 5px;">Please wait while we create your PDF</div>
+            </div>
+            
+            <!-- PDF Content -->
+            ${htmlContent}
+            
+            <script>
+                const trainerData = ${JSON.stringify(trainerData)};
+                
+                async function generatePDFFromPreview() {
+                    const generateBtn = document.getElementById('generate-pdf-btn');
+                    const statusIndicator = document.getElementById('status-indicator');
+                    
+                    generateBtn.disabled = true;
+                    generateBtn.textContent = 'Generating...';
+                    statusIndicator.style.display = 'block';
+                    
+                    try {
+                        console.log('Starting HTML to PDF generation...');
+                        
+                        // Get the PDF content element
+                        const element = document.getElementById('pdf-content-for-preview');
+                        
+                        if (!element) {
+                            throw new Error('PDF content element not found');
+                        }
+                        
+                        // Configure html2pdf options
+                        const opt = {
+                            margin: [5, 5, 5, 5], /* Further reduced margins */
+                            filename: 'Trainer_Report_' + trainerData.trainerName.replace(/\\s+/g, '_') + '_' + new Date().toISOString().slice(0,10) + '.pdf',
+                            image: { type: 'jpeg', quality: 0.95 },
+                            html2canvas: { 
+                                scale: 2.5, // Increased scale for better quality
+                                useCORS: true,
+                                letterRendering: true,
+                                allowTaint: false,
+                                backgroundColor: '#ffffff',
+                                logging: false
+                            },
+                            jsPDF: { 
+                                unit: 'mm', 
+                                format: 'a4', 
+                                orientation: 'portrait',
+                                compress: true,
+                                precision: 2
+                            },
+                            pagebreak: { 
+                                mode: ['avoid-all', 'css', 'legacy'],
+                                before: '.page-break',
+                                avoid: ['.question-card', '.summary-content']
+                            }
+                        };
+                        
+                        // Generate and download PDF
+                        await html2pdf().set(opt).from(element).save();
+                        
+                        statusIndicator.style.display = 'none';
+                        generateBtn.textContent = '✅ PDF Generated';
+                        generateBtn.style.background = '#27ae60';
+                        
+                        console.log('PDF generated and downloaded successfully');
+                        
+                        setTimeout(() => {
+                            generateBtn.textContent = '📄 Generate PDF';
+                            generateBtn.style.background = '#3498db';
+                            generateBtn.disabled = false;
+                        }, 3000);
+                        
+                    } catch (error) {
+                        console.error('Error generating PDF:', error);
+                        statusIndicator.style.display = 'none';
+                        generateBtn.disabled = false;
+                        generateBtn.textContent = '❌ Generation Failed';
+                        generateBtn.style.background = '#e74c3c';
+                        alert('Error generating PDF: ' + error.message);
+                        
+                        setTimeout(() => {
+                            generateBtn.textContent = '📄 Generate PDF';
+                            generateBtn.style.background = '#3498db';
+                        }, 3000);
+                    }
+                }
+                
+                // New function to convert pdf-content-for-preview div to PDF using jsPDF
+                async function generatePDFWithJSPDF() {
+                    const generateBtn = document.getElementById('generate-pdf-btn');
+                    const statusIndicator = document.getElementById('status-indicator');
+                    
+                    generateBtn.disabled = true;
+                    generateBtn.textContent = 'Generating with jsPDF...';
+                    statusIndicator.style.display = 'block';
+                    
+                    try {
+                        console.log('Starting jsPDF conversion...');
+                        
+                        // Get the PDF content element
+                        const element = document.getElementById('pdf-content-for-preview');
+                        
+                        if (!element) {
+                            throw new Error('PDF content element not found');
+                        }
+                        
+                        // Create new jsPDF instance
+                        const { jsPDF } = window.jspdf;
+                        const doc = new jsPDF('p', 'mm', 'a4');
+                        
+                        // Convert HTML to canvas using html2canvas (required for jsPDF)
+                        const canvas = await html2canvas(element, {
+                            scale: 2,
+                            useCORS: true,
+                            letterRendering: true,
+                            allowTaint: false,
+                            backgroundColor: '#ffffff',
+                            logging: false,
+                            width: element.scrollWidth,
+                            height: element.scrollHeight
+                        });
+                        
+                        // Calculate dimensions
+                        const imgWidth = 190; // A4 width minus margins (210 - 20)
+                        const pageHeight = 277; // A4 height minus margins (297 - 20)
+                        const imgHeight = (canvas.height * imgWidth) / canvas.width;
+                        let heightLeft = imgHeight;
+                        let position = 10; // Top margin
+                        
+                        // Convert canvas to image data
+                        const imgData = canvas.toDataURL('image/jpeg', 0.95);
+                        
+                        // Add first page
+                        doc.addImage(imgData, 'JPEG', 10, position, imgWidth, imgHeight);
+                        heightLeft -= pageHeight;
+                        
+                        // Add additional pages if content is longer
+                        while (heightLeft > 0) {
+                            position = heightLeft - imgHeight + 10; // Adjust position for next page
+                            doc.addPage();
+                            doc.addImage(imgData, 'JPEG', 10, position, imgWidth, imgHeight);
+                            heightLeft -= pageHeight;
+                        }
+                        
+                        // Generate filename
+                        const filename = 'Trainer_Report_' + trainerData.trainerName.replace(/\\s+/g, '_') + '_' + new Date().toISOString().slice(0,10) + '.pdf';
+                        
+                        // Save the PDF
+                        doc.save(filename);
+                        
+                        statusIndicator.style.display = 'none';
+                        generateBtn.textContent = '✅ PDF Generated (jsPDF)';
+                        generateBtn.style.background = '#27ae60';
+                        
+                        console.log('PDF generated and downloaded successfully with jsPDF');
+                        
+                        setTimeout(() => {
+                            generateBtn.textContent = '📄 Generate PDF';
+                            generateBtn.style.background = '#3498db';
+                            generateBtn.disabled = false;
+                        }, 3000);
+                        
+                    } catch (error) {
+                        console.error('Error generating PDF with jsPDF:', error);
+                        statusIndicator.style.display = 'none';
+                        generateBtn.disabled = false;
+                        generateBtn.textContent = '❌ jsPDF Failed';
+                        generateBtn.style.background = '#e74c3c';
+                        alert('Error generating PDF with jsPDF: ' + error.message);
+                        
+                        setTimeout(() => {
+                            generateBtn.textContent = '📄 Generate PDF';
+                            generateBtn.style.background = '#3498db';
+                        }, 3000);
+                    }
+                }
+                
+                // Auto-focus on the window
+                window.focus();
+            </script>
+        </body>
+        </html>
+    `);
+    
+    previewWindow.document.close();
+}
+
+// Function to download PDF (separated for reuse)
+async function downloadPDF(trainerData, element) {
+    const opt = {
+        margin: [5, 5, 5, 5], /* Further reduced margins for consistency */
+        filename: `Trainer_Report_${trainerData.trainerName.replace(/\s+/g, '_')}_${new Date().toISOString().slice(0,10)}.pdf`,
+        image: { type: 'jpeg', quality: 0.95 },
+        html2canvas: { 
+            scale: 2.5,
+            useCORS: true,
+            letterRendering: true,
+            allowTaint: false,
+            backgroundColor: '#ffffff',
+            logging: false
+        },
+        jsPDF: { 
+            unit: 'mm', 
+            format: 'a4', 
+            orientation: 'portrait',
+            compress: true,
+            precision: 2
+        },
+        pagebreak: { 
+            mode: ['avoid-all', 'css', 'legacy'],
+            before: '.page-break',
+            avoid: ['.question-card', '.summary-content']
+        }
+    };
+    
+    await html2pdf().set(opt).from(element).save();
+    console.log('PDF downloaded successfully');
+    alert('PDF downloaded successfully!');
+}
+
+// Function to get PDF styles for preview window
+function getPDFStyles() {
+    return `
+        .pdf-header {
+            background: linear-gradient(135deg, #164763 0%, #427d9d 100%);
+            color: white;
+            padding: 10px 15px; /* Reduced padding */
+            text-align: center;
+            margin: -8mm -6mm 15px -6mm; /* Match reduced container padding */
+            border-radius: 0;
+        }
+        .pdf-header h1 {
+            margin: 0;
+            font-size: 18px; /* Reduced from 22px */
+            font-weight: bold;
+            line-height: 1.1;
+        }
+        .pdf-header .subtitle {
+            margin: 3px 0 0 0;
+            font-size: 9px; /* Reduced from 11px */
+            opacity: 0.9;
+            line-height: 1.1;
+        }
+        .pdf-content {
+            padding: 0 15px 15px 15px; /* Reduced padding */
+        }
+        .metrics-grid {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 8px; /* Reduced gap */
+            margin-bottom: 18px; /* Reduced margin */
+            align-items: stretch; /* Ensure all cards have same height */
+        }
+        .metric-card {
+            background: white;
+            border: 1px solid #e0e0e0;
+            border-radius: 4px; /* Reduced border radius */
+            padding: 8px 6px; /* Reduced padding */
+            text-align: center;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+            border-left: 3px solid #427d9d; /* Reduced border width */
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            min-height: 45px; /* Reduced height */
+        }
+        .metric-card .label {
+            font-size: 7px; /* Reduced font size */
+            color: #7f8c8d;
+            font-weight: bold;
+            margin-bottom: 3px; /* Reduced margin */
+            text-transform: uppercase;
+            line-height: 1.1;
+        }
+        .metric-card .value {
+            font-size: 13px; /* Reduced font size */
+            font-weight: bold;
+            color: #2c3e50;
+            line-height: 1.1;
+            word-wrap: break-word;
+        }
+        .section-header {
+            font-size: 14px; /* Reduced from 18px */
+            font-weight: bold;
+            color: #164763;
+            margin: 15px 0 10px 0; /* Reduced margins */
+            border-bottom: 1px solid #427d9d; /* Thinner border */
+            padding-bottom: 3px; /* Reduced padding */
+        }
+        .questions-grid {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 10px; /* Reduced gap */
+            margin-bottom: 18px; /* Reduced margin */
+            align-items: stretch; /* Ensure all cards have same height */
+        }
+        .question-card {
+            background: white;
+            border: 1px solid #e0e0e0;
+            border-radius: 4px; /* Reduced border radius */
+            padding: 8px; /* Reduced padding */
+            box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+            display: flex;
+            flex-direction: column;
+            min-height: 140px; /* Reduced height */
+        }
+        .question-card .question-header {
+            font-size: 9px; /* Reduced font size */
+            font-weight: bold;
+            color: #164763;
+            margin-bottom: 4px; /* Reduced margin */
+            flex-shrink: 0; /* Prevent shrinking */
+        }
+        .question-card .question-text {
+            font-size: 7px; /* Reduced font size */
+            color: #2c3e50;
+            margin-bottom: 8px; /* Reduced margin */
+            line-height: 1.2;
+            min-height: 20px; /* Reduced height */
+            flex-shrink: 0; /* Prevent shrinking */
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+        .chart-container {
+            height: 75px; /* Reduced height */
+            margin-bottom: 6px; /* Reduced margin */
+            position: relative;
+            flex-grow: 1; /* Take remaining space */
+        }
+        .response-summary {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            font-size: 6px; /* Reduced font size */
+            color: #7f8c8d;
+            border-top: 1px solid #f0f0f0;
+            padding-top: 4px; /* Reduced padding */
+            margin-top: auto; /* Push to bottom of flex container */
+            flex-shrink: 0; /* Prevent shrinking */
+        }
+        .response-counts {
+            display: flex;
+            gap: 3px; /* Reduced gap */
+            flex-wrap: wrap;
+        }
+        .response-counts span {
+            background: #f8f9fa;
+            padding: 1px 3px; /* Reduced padding */
+            border-radius: 2px; /* Reduced border radius */
+            border: 1px solid #e9ecef;
+            font-size: 6px; /* Reduced font size */
+        }
+        .avg-score {
+            font-weight: bold;
+            color: #164763;
+            font-size: 6px; /* Reduced font size */
+            white-space: nowrap;
+        }
+        .summary-section {
+            margin-top: 15px; /* Reduced margin */
+            page-break-inside: avoid;
+        }
+        .summary-content {
+            background: #f8f9fa;
+            border: 1px solid #e9ecef;
+            border-radius: 4px; /* Reduced border radius */
+            padding: 8px; /* Reduced padding */
+            margin-bottom: 10px; /* Reduced margin */
+            border-left: 3px solid #164763; /* Reduced border width */
+        }
+        .summary-content h3 {
+            color: #164763;
+            font-size: 10px; /* Reduced font size */
+            margin: 0 0 6px 0; /* Reduced margin */
+            font-weight: bold;
+            line-height: 1.1;
+        }
+        .summary-content ul {
+            margin: 0;
+            padding-left: 12px; /* Reduced padding */
+            font-size: 8px; /* Reduced font size */
+            line-height: 1.3;
+        }
+        .summary-content li {
+            margin-bottom: 3px; /* Reduced margin */
+            color: #2c3e50;
+        }
+    `;
+}
+
+// Function to generate HTML content for PDF
+function generatePDFHTML(trainerData) {
+    return `
+        <div id="pdf-content-for-preview" class="pdf-container">
+            <div class="pdf-header">
+                <h1>Trainer Performance Report</h1>
+                <div class="subtitle">ILP Feedback Analysis: ${trainerData.ilpBatch}</div>
+            </div>
+            
+            <div class="pdf-content">
+                <!-- Metrics Cards -->
+                <div class="metrics-grid">
+                    <div class="metric-card">
+                        <div class="label">Trainer</div>
+                        <div class="value">${trainerData.trainerName}</div>
+                    </div>
+                    <div class="metric-card">
+                        <div class="label">Trainees</div>
+                        <div class="value">${trainerData.traineeCount}</div>
+                    </div>
+                    <div class="metric-card">
+                        <div class="label">Overall Rating</div>
+                        <div class="value">${trainerData.overallScore}/5.0</div>
+                    </div>
+                    <div class="metric-card">
+                        <div class="label">Responses</div>
+                        <div class="value">${trainerData.totalEntries}</div>
+                    </div>
+                </div>
+                
+                <!-- Question Analysis -->
+                <div class="section-header">Detailed Question Analysis</div>
+                <div class="questions-grid">
+                    ${generateQuestionCards(trainerData.questionBreakdown)}
+                </div>
+                
+                <!-- AI Summary Section -->
+                <div class="page-break"></div>
+                ${generateAISummaryHTML(trainerData.geminiSummary)}
+            </div>
+        </div>
+    `;
+}
+
+// Function to generate question cards HTML
+function generateQuestionCards(questions) {
+    return questions.map((question, index) => {
+        const total = question.total;
+        const avgScore = total > 0 ? 
+            ((question.excellent * 5 + question['very good'] * 4 + question.good * 3 + question.satisfactory * 2 + question.poor * 1) / total).toFixed(1) : 
+            0;
+        
+        return `
+            <div class="question-card">
+                <div class="question-header">Question ${index + 1}</div>
+                <div class="question-text">${question.question}</div>
+                <div class="chart-container">
+                    ${generateHorizontalChart(question)}
+                </div>
+                <div class="response-summary">
+                    <div class="response-counts">
+                        <span>E: ${question.excellent || 0}</span>
+                        <span>VG: ${question['very good'] || 0}</span>
+                        <span>G: ${question.good || 0}</span>
+                        <span>S: ${question.satisfactory || 0}</span>
+                        <span>P: ${question.poor || 0}</span>
+                    </div>
+                    <div class="avg-score">Avg: ${avgScore}/5.0</div>
+                </div>
+            </div>
+        `;
+    }).join('');
+}
+
+// Function to generate horizontal chart HTML
+function generateHorizontalChart(questionData) {
+    const ratings = ['excellent', 'very good', 'good', 'satisfactory', 'poor'];
+    const colors = {
+        'excellent': '#2ecc71',
+        'very good': '#3498db', 
+        'good': '#f1c40f',
+        'satisfactory': '#e67e22',
+        'poor': '#e74c3c'
+    };
+    
+    const total = questionData.total;
+    if (total === 0) {
+        return '<div style="text-align: center; color: #999; padding: 40px;">No responses recorded</div>';
+    }
+    
+    return `
+        <div style="padding: 6px;"> <!-- Reduced padding -->
+            ${ratings.map(rating => {
+                const count = questionData[rating] || 0;
+                const percentage = (count / total) * 100;
+                return `
+                    <div style="display: flex; align-items: center; margin-bottom: 3px;"> <!-- Reduced margin -->
+                        <div style="width: 60px; font-size: 6px; color: #666; text-align: left;">${rating.charAt(0).toUpperCase() + rating.slice(1)}</div> <!-- Reduced width and font -->
+                        <div style="flex: 1; background: #f0f0f0; height: 8px; border-radius: 4px; margin: 0 4px; position: relative; max-width: 100px;"> <!-- Reduced height and margin -->
+                            <div style="width: ${percentage}%; background: ${colors[rating]}; height: 100%; border-radius: 4px;"></div>
+                        </div>
+                        <div style="width: 25px; font-size: 6px; color: ${colors[rating]}; font-weight: bold; text-align: right;">${count}</div> <!-- Reduced width and font -->
+                    </div>
+                `;
+            }).join('')}
+        </div>
+    `;
+}
+
+// Function to generate AI summary HTML
+function generateAISummaryHTML(geminiSummary) {
+    if (!geminiSummary) {
+        return '';
+    }
+    
+    // Parse the summary
+    const summaryText = geminiSummary;
+    let wentWellMatch = summaryText.match(/(?:What went well|WHAT WENT WELL|POSITIVE FEEDBACK|STRENGTHS):?\s*([\s\S]*?)(?=(?:What needs improvement|WHAT NEEDS IMPROVEMENT|AREAS FOR IMPROVEMENT|IMPROVEMENT)|$)/i);
+    let needsImprovementMatch = summaryText.match(/(?:What needs improvement|WHAT NEEDS IMPROVEMENT|AREAS FOR IMPROVEMENT|IMPROVEMENT):?\s*([\s\S]*?)$/i);
+    
+    // Fallback parsing
+    if (!needsImprovementMatch && wentWellMatch) {
+        const remainingText = summaryText.substring(summaryText.indexOf(wentWellMatch[0]) + wentWellMatch[0].length);
+        needsImprovementMatch = [null, remainingText.trim()];
+    }
+    
+    let summaryHTML = '<div class="section-header">AI-Generated Feedback Summary</div>';
+    
+    if (wentWellMatch && wentWellMatch[1]) {
+        const wentWellText = wentWellMatch[1].trim();
+        const wentWellPoints = wentWellText.split('\n').filter(line => line.trim()).map(line => 
+            line.replace(/^[•\-\*]\s*/, '')
+        );
+        
+        summaryHTML += `
+            <div class="summary-content">
+                <h3>What Went Well</h3>
+                <ul>
+                    ${wentWellPoints.map(point => `<li>${point}</li>`).join('')}
+                </ul>
+            </div>
+        `;
+    }
+    
+    if (needsImprovementMatch && needsImprovementMatch[1]) {
+        const needsImprovementText = needsImprovementMatch[1].trim();
+        const improvementPoints = needsImprovementText.split('\n').filter(line => line.trim()).map(line => 
+            line.replace(/^[•\-\*]\s*/, '')
+        );
+        
+        summaryHTML += `
+            <div class="summary-content">
+                <h3>What Needs Improvement</h3>
+                <ul>
+                    ${improvementPoints.map(point => `<li>${point}</li>`).join('')}
+                </ul>
+            </div>
+        `;
+    }
+    
+    return summaryHTML;
+}
+
+// Standalone function to convert pdf-content-for-preview div to PDF using jsPDF
+// Usage: convertDivToPDFWithJSPDF('your-div-id', 'filename.pdf')
+// Requirements: jsPDF and html2canvas libraries must be loaded
+async function convertDivToPDFWithJSPDF(elementId = 'pdf-content-for-preview', filename = null) {
+    try {
+        console.log('Starting jsPDF conversion of element:', elementId);
+        
+        // Get the element to convert
+        const element = document.getElementById(elementId);
+        
+        if (!element) {
+            throw new Error(`Element with ID '${elementId}' not found`);
+        }
+        
+        // Check if jsPDF is available
+        if (typeof window.jspdf === 'undefined') {
+            throw new Error('jsPDF library not loaded. Please include jsPDF in your HTML.');
+        }
+        
+        // Check if html2canvas is available
+        if (typeof html2canvas === 'undefined') {
+            throw new Error('html2canvas library not loaded. Please include html2canvas in your HTML.');
+        }
+        
+        // Create new jsPDF instance
+        const { jsPDF } = window.jspdf;
+        const doc = new jsPDF('p', 'mm', 'a4');
+        
+        // Convert HTML to canvas using html2canvas
+        const canvas = await html2canvas(element, {
+            scale: 2,
+            useCORS: true,
+            letterRendering: true,
+            allowTaint: false,
+            backgroundColor: '#ffffff',
+            logging: false,
+            width: element.scrollWidth,
+            height: element.scrollHeight
+        });
+        
+        // Calculate dimensions
+        const imgWidth = 190; // A4 width minus margins (210 - 20)
+        const pageHeight = 277; // A4 height minus margins (297 - 20)
+        const imgHeight = (canvas.height * imgWidth) / canvas.width;
+        let heightLeft = imgHeight;
+        let position = 10; // Top margin
+        
+        // Convert canvas to image data
+        const imgData = canvas.toDataURL('image/jpeg', 0.95);
+        
+        // Add first page
+        doc.addImage(imgData, 'JPEG', 10, position, imgWidth, imgHeight);
+        heightLeft -= pageHeight;
+        
+        // Add additional pages if content is longer
+        while (heightLeft > 0) {
+            position = heightLeft - imgHeight + 10; // Adjust position for next page
+            doc.addPage();
+            doc.addImage(imgData, 'JPEG', 10, position, imgWidth, imgHeight);
+            heightLeft -= pageHeight;
+        }
+        
+        // Generate filename if not provided
+        if (!filename) {
+            const timestamp = new Date().toISOString().slice(0, 19).replace(/[:.]/g, '-');
+            filename = `PDF_Export_${timestamp}.pdf`;
+        }
+        
+        // Save the PDF
+        doc.save(filename);
+        
+        console.log('PDF generated and downloaded successfully with jsPDF');
+        return { success: true, filename };
+        
+    } catch (error) {
+        console.error('Error converting div to PDF with jsPDF:', error);
+        throw error;
+    }
+}
+
+// Helper function to convert div to PDF with trainer data context
+// Example usage: convertTrainerReportToPDF(trainerDataObject)
+async function convertTrainerReportToPDF(trainerData) {
+    try {
+        const filename = `Trainer_Report_${trainerData.trainerName.replace(/\s+/g, '_')}_${new Date().toISOString().slice(0,10)}.pdf`;
+        return await convertDivToPDFWithJSPDF('pdf-content-for-preview', filename);
+    } catch (error) {
+        console.error('Error converting trainer report to PDF:', error);
+        throw error;
+    }
+}
 
 console.log("App script loaded successfully.");
 
