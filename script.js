@@ -4,7 +4,7 @@ const AI_CONFIG = {
     activeProvider: 'mistral',
     
     mistral: {
-        apiKey: 'i8h15GMsuEs5ZzeCNcnQmgiim6sa7FHo', // Replace with your Mistral API key
+        apiKey: 'iLFboaMDTaShtHTQ7XKufgpg7E9yzk1H', // Replace with your Mistral API key
         endpoint: 'https://api.mistral.ai/v1/chat/completions',
         model: 'mistral-medium'
     },
@@ -1066,8 +1066,7 @@ function extractFeedbackComments(headers, data) {
     const positiveColumns = headers.filter(header => 
         header.toLowerCase().includes('what went well') || 
         header.toLowerCase().includes('things you most liked') ||
-        header.toLowerCase().includes('positive feedback') ||
-        header.toLowerCase().includes('liked about the program')
+        header.toLowerCase().includes('positive feedback')
     );
     
     const improvementColumns = headers.filter(header => 
@@ -2050,17 +2049,17 @@ function getPDFStyles() {
             box-shadow: 0 1px 3px rgba(0,0,0,0.1);
             display: flex;
             flex-direction: column;
-            min-height: 140px; /* Reduced height */
+            min-height: 174px; /* Reduced height */
         }
         .question-card .question-header {
-            font-size: 9px; /* Reduced font size */
+            font-size: 10px; /* Reduced font size */
             font-weight: bold;
             color: #164763;
             margin-bottom: 4px; /* Reduced margin */
             flex-shrink: 0; /* Prevent shrinking */
         }
         .question-card .question-text {
-            font-size: 7px; /* Reduced font size */
+            font-size: 8px; /* Reduced font size */
             color: #2c3e50;
             margin-bottom: 8px; /* Reduced margin */
             line-height: 1.2;
@@ -2079,7 +2078,7 @@ function getPDFStyles() {
             display: flex;
             justify-content: space-between;
             align-items: center;
-            font-size: 6px; /* Reduced font size */
+            font-size: 20px; /* Reduced font size */
             color: #7f8c8d;
             border-top: 1px solid #f0f0f0;
             padding-top: 4px; /* Reduced padding */
@@ -2089,7 +2088,7 @@ function getPDFStyles() {
         .total-responses {
             font-weight: bold;
             color: #164763;
-            font-size: 6px; /* Reduced font size */
+            font-size: 10px; /* Reduced font size */
         }
         .response-counts {
             display: flex;
@@ -2106,7 +2105,7 @@ function getPDFStyles() {
         .avg-score {
             font-weight: bold;
             color: #164763;
-            font-size: 6px; /* Reduced font size */
+            font-size: 10px; /* Reduced font size */
             white-space: nowrap;
         }
         .summary-section {
@@ -2236,11 +2235,11 @@ function generateFullWidthChart(questionData) {
                 
                 return `
                     <div style="display: flex; align-items: center; margin-bottom: 4px; width: 100%;">
-                        <div style="width: 70px; font-size: 7px; color: #666; text-align: left; flex-shrink: 0;">${ratingLabels[index]}</div>
-                        <div style="flex: 1; background: #f0f0f0; height: 12px; border-radius: 6px; margin: 0 6px; position: relative; min-width: 60px;">
+                        <div style="width: 70px; font-size: 0.8rem; color: #666; text-align: left; flex-shrink: 0;">${ratingLabels[index]}</div>
+                        <div style="flex: 1; background: #f0f0f0; height: 12px; border-radius: 6px; margin: 0 6px; position: relative; max-width: 70%;">
                             <div style="width: ${percentage}%; background: ${colors[rating]}; height: 100%; border-radius: 6px;"></div>
                         </div>
-                        <div style="width: 20px; font-size: 7px; color: ${colors[rating]}; font-weight: bold; text-align: right; flex-shrink: 0;">${count}</div>
+                        <div style="width: 50px; font-size: 0.8rem; color: ${colors[rating]}; font-weight: bold; text-align: left; flex-shrink: 0;">${count}</div>
                     </div>
                 `;
             }).join('')}

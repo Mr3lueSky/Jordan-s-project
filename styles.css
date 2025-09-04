@@ -213,7 +213,7 @@ label {
     box-shadow: 0 1px 3px rgba(0,0,0,0.1);
     display: flex;
     flex-direction: column;
-    min-height: 140px; /* Reduced height */
+    min-height: 174px; /* Reduced height */
 }
 
 .question-card .question-header {
@@ -225,7 +225,7 @@ label {
 }
 
 .question-card .question-text {
-    font-size: 7px; /* Reduced font size */
+    font-size: 12px; /* Reduced font size */
     color: #2c3e50;
     margin-bottom: 8px; /* Reduced margin */
     line-height: 1.2;
